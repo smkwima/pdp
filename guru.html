@@ -2937,6 +2937,21 @@
         perbaruiPeringatanKko(e.target, document.getElementById('tpKkoWarn'));
       });
 
+      // Validasi ganda: TP dianggap sama jika KODE dan SEMESTER sama.
+      // Kode sama tapi semester beda = TP terpisah (tetap tersimpan).
+      function kunciTp(kode, semester) {
+        return String(kode || '').trim().toLowerCase() + '|' + semester;
+      }
+      function cariTpKembar(kode, semester, kecualiId) {
+        var k = String(kode || '').trim();
+        if (!k) return null; // tanpa kode tidak bisa dicocokkan
+        var kunci = kunciTp(k, semester);
+        var hasil = (daftarTujuanTerkini || []).filter(function (r) {
+          return r.id !== kecualiId && r.kode && kunciTp(r.kode, r.semester) === kunci;
+        });
+        return hasil[0] || null;
+      }
+
       document.getElementById('formTujuan').addEventListener('submit', async function (e) {
         e.preventDefault();
         var deskripsi = document.getElementById('tpDeskripsi').value.trim().toLowerCase();
@@ -2945,15 +2960,32 @@
           alert('Gagal menambah: deskripsi melebihi ' + BATAS_PANJANG_DESKRIPSI_TP + ' karakter (sekarang ' + deskripsi.length + ' karakter). Persingkat dulu.');
           return;
         }
+        var kodeBaru = document.getElementById('tpKode').value.trim() || null;
+        var semesterBaru = parseInt(document.getElementById('tpSemester').value, 10) || 1;
+        var urutanBaru = parseInt(document.getElementById('tpUrutan').value, 10) || 0;
+        var aktifBaru = document.getElementById('tpStatus').value === 'aktif';
+
+        // Kode + semester sama -> menggantikan TP lama (id tetap, pilihan siswa tidak hilang).
+        var kembar = cariTpKembar(kodeBaru, semesterBaru, null);
+        if (kembar) {
+          if (!confirm('TP dengan kode "' + kodeBaru + '" di Semester ' + semesterBaru + ' sudah ada. Ganti dengan data yang baru?')) return;
+          var upd = await supabaseClient.from('tujuan_pembelajaran').update({
+            kode: kodeBaru, deskripsi: deskripsi, urutan: urutanBaru, semester: semesterBaru, is_aktif: aktifBaru
+          }).eq('id', kembar.id);
+          if (upd.error) { alert('Gagal mengganti: ' + upd.error.message); return; }
+          renderTujuanPembelajaran(mapel);
+          return;
+        }
+
         var res = await supabaseClient.from('tujuan_pembelajaran').insert({
           guru_id: user.id,
           mapel_id: mapel.id,
           tahun_ajaran_id: tahunAktif.id,
-          kode: document.getElementById('tpKode').value.trim() || null,
+          kode: kodeBaru,
           deskripsi: deskripsi,
-          urutan: parseInt(document.getElementById('tpUrutan').value, 10) || 0,
-          semester: parseInt(document.getElementById('tpSemester').value, 10) || 1,
-          is_aktif: document.getElementById('tpStatus').value === 'aktif'
+          urutan: urutanBaru,
+          semester: semesterBaru,
+          is_aktif: aktifBaru
         });
         if (res.error) { alert('Gagal menambah: ' + res.error.message); return; }
         renderTujuanPembelajaran(mapel);
@@ -3118,6 +3150,10 @@
             semester: parseInt(document.getElementById('f_tpSemester').value, 10) || 1,
             is_aktif: document.getElementById('f_tpStatus').value === 'aktif'
           };
+          if (cariTpKembar(payload.kode, payload.semester, existing.id)) {
+            alert('Gagal menyimpan: sudah ada TP lain dengan kode "' + payload.kode + '" di Semester ' + payload.semester + '. Ubah kode atau semester.');
+            return;
+          }
           var res = await supabaseClient.from('tujuan_pembelajaran').update(payload).eq('id', existing.id);
           if (res.error) { alert('Gagal menyimpan: ' + res.error.message); return; }
           tutup();
@@ -3170,9 +3206,10 @@
           var sheet = wb.Sheets[wb.SheetNames[0]];
           var rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
 
+          // Kunci pencocokan = kode + semester (kode sama beda semester = TP berbeda)
           var tujuanByKode = {};
           daftarTujuanTerkini.forEach(function (r) {
-            if (r.kode) tujuanByKode[r.kode.trim().toLowerCase()] = r;
+            if (r.kode) tujuanByKode[kunciTp(r.kode, r.semester)] = r;
           });
 
           var ditambah = 0, diperbarui = 0, dilewati = 0;
@@ -3217,14 +3254,16 @@
               is_aktif: isAktif
             };
 
-            var existing = kode ? tujuanByKode[kode.toLowerCase()] : null;
+            var existing = kode ? tujuanByKode[kunciTp(kode, semester)] : null;
             if (existing) {
               var upd = await supabaseClient.from('tujuan_pembelajaran').update(payload).eq('id', existing.id);
               if (upd.error) { dilewati++; pesan.push('Baris ' + (i + 2) + ' (' + kode + '): gagal update — ' + upd.error.message); continue; }
               diperbarui++;
             } else {
-              var ins = await supabaseClient.from('tujuan_pembelajaran').insert(payload);
+              var ins = await supabaseClient.from('tujuan_pembelajaran').insert(payload).select('id').single();
               if (ins.error) { dilewati++; pesan.push('Baris ' + (i + 2) + (kode ? ' (' + kode + ')' : '') + ': gagal tambah — ' + ins.error.message); continue; }
+              // daftarkan agar baris kembar di file yang sama menggantikan, bukan menumpuk
+              if (kode && ins.data) tujuanByKode[kunciTp(kode, semester)] = { id: ins.data.id };
               ditambah++;
             }
           }
