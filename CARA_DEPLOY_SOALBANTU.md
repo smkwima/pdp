@@ -26,5 +26,5 @@ Developer selalu tetap melihat dan bisa membukanya.
 ## Dibuka di Chrome
 - Android (PWA/WebAPK): memakai `intent://` ke Chrome.
 - iPhone/iPad: skema `googlechromes://` (Chrome harus terpasang).
-- Desktop (PWA): browser tidak mengizinkan situs memaksa Chrome; tampil kotak panduan + tombol "Salin tautan".
-- Bila halaman terlanjur terbuka di dalam PWA (mis. dari bookmark), halaman menampilkan kotak panduan yang sama dan alat tidak bisa dipakai di situ.
+- Desktop (PWA): browser tidak mengizinkan situs memaksa Chrome; tautan dibuka langsung di jendela baru.
+- Bila halaman terlanjur terbuka di dalam PWA di HP (mis. dari bookmark), muncul satu tombol "Buka di Chrome".

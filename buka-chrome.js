@@ -8,7 +8,7 @@
  *      Android : intent:// dengan package com.android.chrome (memaksa Chrome).
  *      iOS     : skema googlechromes:// (bila Chrome terpasang).
  *      Desktop : browser tidak mengizinkan situs memaksa membuka Chrome dari
- *                jendela PWA, jadi tampil kotak panduan + tombol "Salin tautan".
+ *                jendela PWA, jadi tautan dibuka langsung (jendela baru).
  *  - Di browser biasa (bukan PWA): tautan dibuka seperti biasa (tab baru).
  *
  * Dimuat oleh rpp-launcher.js (sehingga ikut ke portal, menu Aplikasi, dan menu bawah)
@@ -35,50 +35,14 @@
 
   function mutlak(url) { try { return new URL(url, location.href).href; } catch (e) { return String(url || ''); } }
 
-  function salin(teks, tombol) {
-    function ok() { if (tombol) { var t = tombol.textContent; tombol.textContent = 'Tautan disalin ✓'; setTimeout(function () { tombol.textContent = t; }, 2200); } }
-    function manual() { window.prompt('Salin tautan ini, lalu tempel di Chrome:', teks); }
-    try { navigator.clipboard.writeText(teks).then(ok, manual); } catch (e) { manual(); }
-  }
-
-  function kotakPanduan(url, wajib) {
-    var lama = document.getElementById('bukaChromeBox');
-    if (lama) lama.remove();
-    var el = document.createElement('div');
-    el.id = 'bukaChromeBox';
-    el.setAttribute('role', 'alertdialog');
-    el.style.cssText = 'position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;padding:20px;' +
-      'background:' + (wajib ? '#f1f5f9' : 'rgba(15,23,42,.55)') + ';font-family:\'Plus Jakarta Sans\',system-ui,sans-serif;';
-    var desktop = !android && !iOS;
-    var langkah = desktop
-      ? 'Menu <b>⋮</b> di pojok jendela aplikasi ini → pilih <b>Buka di Chrome</b> (jika ada), atau salin tautan di bawah lalu tempel di Google Chrome.'
-      : 'Salin tautan di bawah, lalu tempel di Google Chrome. Pastikan Chrome sudah terpasang di perangkat ini.';
-    el.innerHTML =
-      '<div style="max-width:440px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px 24px;text-align:center;box-shadow:0 20px 50px -15px rgba(15,23,42,.35);">' +
-      '<div style="width:52px;height:52px;margin:0 auto 14px;border-radius:50%;background:#dbeafe;display:flex;align-items:center;justify-content:center;font-size:24px;">🌐</div>' +
-      '<div style="font-size:18px;font-weight:700;color:#0f172a;margin-bottom:8px;">Buka di Google Chrome</div>' +
-      '<div style="font-size:14px;line-height:1.6;color:#475569;margin-bottom:16px;">Alat Bantu Penyusun Soal harus dibuka di <b>Chrome</b>, tidak bisa di dalam aplikasi PDP. ' + langkah + '</div>' +
-      '<input readonly value="' + url.replace(/"/g, '&quot;') + '" style="width:100%;padding:9px 10px;border:1px solid #cbd5e1;border-radius:8px;font:12.5px ui-monospace,monospace;margin-bottom:12px;color:#334155;" onfocus="this.select()">' +
-      '<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">' +
-      '<button type="button" id="bcSalin" style="padding:10px 16px;border-radius:10px;border:0;background:#1d4ed8;color:#fff;font:600 14px inherit;cursor:pointer;">Salin tautan</button>' +
-      ((android || iOS) ? '<button type="button" id="bcCoba" style="padding:10px 16px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#334155;font:600 14px inherit;cursor:pointer;">Coba buka Chrome lagi</button>' : '') +
-      '<a href="portal.html" style="padding:10px 16px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#334155;font:600 14px inherit;text-decoration:none;">' + (wajib ? 'Kembali ke Menu Utama' : 'Tutup') + '</a>' +
-      '</div></div>';
-    document.body.appendChild(el);
-    var b = document.getElementById('bcSalin'); if (b) b.onclick = function () { salin(url, b); };
-    var c = document.getElementById('bcCoba'); if (c) c.onclick = function () { luncurkan(url, true); };
-    if (!wajib) { var a = el.querySelector('a'); a.onclick = function (e) { e.preventDefault(); el.remove(); }; }
-  }
-
-  // Coba lempar ke Chrome. Mengembalikan true bila perintah dikirim (Android/iOS), false bila perlu kotak panduan.
-  function luncurkan(url, dariKotak) {
+  // Lempar ke Chrome (Android: intent://, iOS: googlechromes://). false bila platform tidak mendukung (desktop).
+  function luncurkan(url) {
     var abs = mutlak(url);
     if (android) {
       var u = new URL(abs);
-      var intent = 'intent://' + u.host + u.pathname + u.search + u.hash +
+      location.href = 'intent://' + u.host + u.pathname + u.search + u.hash +
         '#Intent;scheme=' + u.protocol.replace(':', '') + ';package=com.android.chrome;' +
         'S.browser_fallback_url=' + encodeURIComponent(abs) + ';end';
-      location.href = intent;
       return true;
     }
     if (iOS) {
@@ -88,25 +52,28 @@
     return false;
   }
 
+  // Langsung terbuka, tanpa kotak apa pun.
   function buka(url) {
     var abs = mutlak(url);
-    if (!perluKeluar()) { window.open(abs, '_blank', 'noopener'); return; }
-    if (!luncurkan(abs)) kotakPanduan(abs, false);
-    else {
-      // Jika setelah beberapa detik halaman ini masih tampil (Chrome tidak terpasang / diblokir), beri panduan.
-      setTimeout(function () { if (!document.hidden && document.visibilityState === 'visible') kotakPanduan(abs, false); }, 2500);
-    }
+    if (perluKeluar() && luncurkan(abs)) return;
+    window.open(abs, '_blank', 'noopener');
   }
 
-  // Pengaman di halaman alat: bila terlanjur terbuka di dalam PWA / aplikasi, tutup dengan kotak panduan.
+  // Pengaman di halaman alat: terbuka di PWA (HP) tanpa lewat menu -> satu ketuk untuk pindah ke Chrome.
   function jagaHalaman() {
-    if (!perluKeluar()) return;
+    if (!perluKeluar() || !(android || iOS)) return;
     function pasang() {
-      var abs = mutlak(location.href.split('#')[0]);
-      kotakPanduan(abs, true);
-      var d = document.getElementById('bukaChromeBox');
-      if (d) d.style.zIndex = '2147483647';
+      var el = document.createElement('div');
+      el.id = 'bukaChromeBox';
+      el.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:20px;background:#f1f5f9;font-family:system-ui,sans-serif;';
+      el.innerHTML = '<div style="max-width:380px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:28px 24px;text-align:center;">' +
+        '<div style="font-size:18px;font-weight:700;color:#0f172a;margin-bottom:8px;">Buka di Google Chrome</div>' +
+        '<div style="font-size:14px;line-height:1.6;color:#475569;margin-bottom:18px;">Alat ini harus dibuka di Chrome, bukan di dalam aplikasi PDP.</div>' +
+        '<button type="button" id="bcGo" style="width:100%;padding:12px;border-radius:10px;border:0;background:#1d4ed8;color:#fff;font:600 15px inherit;cursor:pointer;margin-bottom:8px;">Buka di Chrome</button>' +
+        '<a href="portal.html" style="display:block;padding:10px;color:#475569;font-size:13px;text-decoration:none;">Kembali ke Menu Utama</a></div>';
+      document.body.appendChild(el);
       document.documentElement.style.visibility = '';
+      document.getElementById('bcGo').onclick = function () { luncurkan(location.href.split('#')[0]); };
     }
     if (document.body) pasang(); else document.addEventListener('DOMContentLoaded', pasang);
   }
