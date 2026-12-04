@@ -27,6 +27,7 @@
     { href: 'pkl.html',             judul: 'Nilai PKL',           ikon: 'briefcase-business', warna: 'biru',   desc: 'Pengolahan nilai PKL' },
     { href: '#', sso: true, judul: 'RPP Maker', ikon: 'sparkles', warna: 'ungu', desc: 'Susun RPM, LKPD, ATP & Prota/Prosem' },
     { href: '#', sso: 'ujian', judul: 'Asesmen', ikon: 'monitor-check', warna: 'biru', desc: 'Ujian online: masuk sebagai guru/staf, panitia, atau admin' },
+    { href: 'penyusun-soal.html', chrome: true, judul: 'Alat Bantu Penyusun Soal', ikon: 'list-checks', warna: 'biru', desc: 'Susun soal format CBT dengan Gemini (dibuka di Chrome)' },
     { href: 'supervisi.html',       judul: 'Supervisi',           ikon: 'clipboard-check',    warna: 'ungu',   desc: 'Jadwal & form supervisi' },
     { href: 'kinerja.html',         judul: 'Kinerja Saya',        ikon: 'award',              warna: 'oranye', desc: 'Ajukan bukti kinerja ke Kepala Sekolah' },
     { href: 'penilaian-rekan.html',  judul: 'Penilaian Rekan',     ikon: 'users',              warna: 'ungu',   desc: 'Nilai rekan secara anonim' },
@@ -50,6 +51,7 @@
     { href: 'pkl.html',               judul: 'Nilai PKL',           ikon: 'briefcase-business', warna: 'biru',   desc: 'Pembimbing, penguji & rekap' },
     { href: '#', sso: true, judul: 'RPP Maker', ikon: 'sparkles', warna: 'ungu', desc: 'Susun RPM, LKPD, ATP & Prota/Prosem' },
     { href: '#', sso: 'ujian', judul: 'Asesmen', ikon: 'monitor-check', warna: 'biru', desc: 'Ujian online: masuk sebagai guru/staf, panitia, atau admin' },
+    { href: 'penyusun-soal.html', chrome: true, judul: 'Alat Bantu Penyusun Soal', ikon: 'list-checks', warna: 'biru', desc: 'Susun soal format CBT dengan Gemini (dibuka di Chrome)' },
     { href: 'supervisi-admin.html',   judul: 'Supervisi',           ikon: 'clipboard-check',    warna: 'ungu',   desc: 'Jadwal, form & data supervisi' },
     { href: 'kinerja.html',           judul: 'Kinerja Guru',        ikon: 'award',              warna: 'oranye', desc: 'Pantau & beri jempol bukti kinerja' },
     { href: 'penilaian-rekan.html',   judul: 'Penilaian Rekan',     ikon: 'users',              warna: 'ungu',   desc: 'Atur penilaian anonim & pantau progres' },
@@ -129,7 +131,7 @@
     wrap.className = 'as-wrap';
     var items = daftar.map(function (a) {
       var aktif = a.href.toLowerCase() === kini;
-      return '<a class="as-item' + (aktif ? ' is-aktif' : '') + '" href="' + esc(a.href) + '"' + (a.sso ? ' data-sso="' + (a.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (a.luar ? ' target="_blank" rel="noopener"' : '') + (aktif ? ' aria-current="page"' : '') + '>' +
+      return '<a class="as-item' + (aktif ? ' is-aktif' : '') + '" href="' + esc(a.href) + '"' + (a.sso ? ' data-sso="' + (a.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (a.luar || a.chrome ? ' target="_blank" rel="noopener"' : '') + (a.chrome ? ' data-chrome="1"' : '') + (aktif ? ' aria-current="page"' : '') + '>' +
         '<span class="as-ic as-ic--' + a.warna + '"><i data-lucide="' + a.ikon + '"></i></span>' +
         '<span style="min-width:0;"><span class="as-t">' + esc(a.judul) + (aktif ? '<span class="as-now">Dibuka</span>' : '') + '</span>' +
         '<span class="as-d" style="display:block;">' + esc(a.desc) + '</span></span></a>';

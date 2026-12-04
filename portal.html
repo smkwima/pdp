@@ -24,12 +24,12 @@
 <script src="pwa-offline.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js?v=3"></script>
-<script src="akses-guard.js?v=5"></script>
+<script src="akses-guard.js?v=6"></script>
 <script src="rpp-launcher.js"></script>
 <script src="pengingat-kepsek.js?v=4"></script>
 <script src="pengumuman-kepsek.js?v=2"></script>
 <script src="dashboard-kepsek.js?v=8"></script>
-<script src="bottomnav.js?v=19" defer></script>
+<script src="bottomnav.js?v=20" defer></script>
 <script src="ijin-notif.js?v=2" defer></script>
 <script src="foto-profil.js?v=4" defer></script>
 <script src="pengingat-guru.js?v=3" defer></script>
@@ -340,7 +340,7 @@
         'Pengaduan Siswa': 'Lihat laporan bullying dan pelanggaran dari siswa beserta nama pelapor (rahasia).'
       };
       var hasil = [];
-      daftarModul(true, false, false).filter(function (m) { return m.grup !== 'Administrasi' && !m.sso && m.href !== 'penugasan-admin.html'; }).forEach(function (m) {
+      daftarModul(true, false, false).filter(function (m) { return m.grup !== 'Administrasi' && !m.sso && !m.chrome && m.href !== 'penugasan-admin.html'; }).forEach(function (m) {
         if (desk[m.judul]) m.desc = desk[m.judul];
         hasil.push(m);
         if (m.judul === 'E-Rapor') {
@@ -371,6 +371,8 @@
         desc: 'Susun RPM, LKPD, asesmen, ATP dan Prota/Prosem dengan bantuan AI. Masuk otomatis dari PDP.' },
       { grup: 'Akademik', href: '#', sso: 'ujian', warna: 'c-biru', ikon: 'monitor-check', judul: 'Asesmen',
         desc: 'Ujian online. Guru & staf masuk otomatis tanpa login; panitia dan admin masuk dengan akun ujian.' },
+      { grup: 'Akademik', href: 'penyusun-soal.html', chrome: true, warna: 'c-biru', ikon: 'list-checks', judul: 'Alat Bantu Penyusun Soal',
+        desc: 'Susun soal format CBT dengan Gemini, lalu unduh Word untuk diunggah ke Asesmen. Dibuka di Chrome.' },
       { grup: 'Pembinaan & Mutu', href: admin ? 'supervisi-admin.html' : 'supervisi.html', warna: 'c-ungu', ikon: 'clipboard-check', judul: 'Supervisi',
         desc: admin ? 'Atur jadwal, form dan data supervisi akademik guru.' : 'Lihat jadwal, isi form supervisi, dan jawab wawancara supervisi.' },
       { grup: 'Pembinaan & Mutu', href: 'kinerja.html', warna: 'c-oranye', ikon: 'award', judul: admin ? 'Kinerja Guru' : 'Kinerja Saya',
@@ -413,7 +415,7 @@
         grupTerakhir = m.grup;
       }
       if (m.kunci) { h += '<a href="#" data-kunci="' + esc(m.kunci) + '" style="opacity:.55;"><i data-lucide="lock"></i>' + esc(m.judul) + '</a>'; return; }
-      h += '<a href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar ? ' target="_blank" rel="noopener"' : '') + '><i data-lucide="' + m.ikon + '"></i>' + esc(m.judul) + '</a>';
+      h += '<a href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar || m.chrome ? ' target="_blank" rel="noopener"' : '') + (m.chrome ? ' data-chrome="1"' : '') + '><i data-lucide="' + m.ikon + '"></i>' + esc(m.judul) + '</a>';
     });
     if (grupTerakhir) h += '</div>';
     document.getElementById('sideNav').outerHTML = '<div id="sideNav">' + h + '</div>';
@@ -426,7 +428,7 @@
           '<div class="pt-mod__ic c-abu"><i data-lucide="lock"></i></div>' +
           '<div><div class="pt-mod__t">' + esc(m.judul) + ' (dikunci)</div><div class="pt-mod__d">' + esc(m.kunci) + '</div></div></a>';
       }
-      return '<a class="pt-mod" href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar ? ' target="_blank" rel="noopener"' : '') + '>' +
+      return '<a class="pt-mod" href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar || m.chrome ? ' target="_blank" rel="noopener"' : '') + (m.chrome ? ' data-chrome="1"' : '') + '>' +
         '<div class="pt-mod__ic ' + m.warna + '"><i data-lucide="' + m.ikon + '"></i></div>' +
         '<div><div class="pt-mod__t">' + esc(m.judul) + '<i data-lucide="arrow-right"></i></div><div class="pt-mod__d">' + esc(m.desc) + '</div></div></a>';
     }).join('');

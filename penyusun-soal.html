@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alat Bantu Penyusun Soal — PDP Wima</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1e1b4b">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32.png">
+<script src="buka-chrome.js"></script>
+<script>if(window.BukaChrome)BukaChrome.jagaHalaman();</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-client.js?v=3"></script>
+<script src="akses-guard.js?v=6"></script>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1c1b29;--mut:#6b6a7c;--line:#e2e2ec;--br:#4f46e5;--ok:#0f7b4f;--warn:#b45309;--err:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:24px 16px 60px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--mut);margin:0 0 18px}
+.grid{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:16px;align-items:start}@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}.card h2{font-size:14px;margin:0 0 10px}
+label{display:block;font-size:12px;font-weight:600;color:var(--mut);margin:10px 0 4px}input,select,textarea{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff;color:var(--ink)}
+textarea{resize:vertical}.row{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row label{font-size:11px}button{font:inherit;font-weight:600;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer}
+button.p{background:var(--br);border-color:var(--br);color:#fff}button:disabled{opacity:.5;cursor:wait}.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.hint{font-size:12px;color:var(--mut);margin-top:4px}.chk{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mut);margin-top:8px}.chk input{width:auto}
+#status{font-size:13px;margin-top:10px;white-space:pre-wrap}.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}
+.tabs{display:flex;gap:6px;margin:0 0 12px}.tabs button{flex:1}.tabs button.on{background:var(--br);border-color:var(--br);color:#fff}#paste{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}.mrow{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px;background:#fafaff}.mh{display:flex;justify-content:space-between;align-items:center}.x{padding:3px 10px;font-size:12px;color:var(--err)}.row3{display:grid;grid-template-columns:1.1fr .7fr 1.2fr;gap:8px}@media(max-width:480px){.row3{grid-template-columns:1fr}}
+#out{font:13px/1.55 ui-monospace,Menlo,Consolas,monospace;min-height:420px}ul{margin:6px 0 0;padding-left:18px}
+
+.app{min-height:100vh}.side{width:248px;background:#1e1b4b;color:#e0e7ff;position:fixed;top:0;bottom:0;left:0;display:flex;flex-direction:column;z-index:30;transition:transform .2s}
+.brand{padding:18px 18px 14px;border-bottom:1px solid rgba(255,255,255,.1)}.brand b{font-size:16px;color:#fff;display:block}.brand span{font-size:11.5px;color:#a5b4fc}
+.nav{padding:10px;overflow:auto;flex:1}.nav h6{margin:16px 10px 6px;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:#818cf8;font-weight:700}
+.nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;color:#c7d2fe;padding:9px 12px;border-radius:8px;font-weight:500;margin-bottom:2px}
+.nav button:hover{background:rgba(255,255,255,.08)}.nav button.on{background:#4f46e5;color:#fff}.nav .ic{width:18px;text-align:center}
+.badge{margin-left:auto;background:#fff;color:#4f46e5;font-size:11px;font-weight:700;padding:1px 7px;border-radius:99px}.badge:empty{display:none}
+.sfoot{padding:12px 16px;font-size:11px;color:#818cf8;border-top:1px solid rgba(255,255,255,.1)}
+.main{margin-left:248px;min-width:0}.top{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid var(--line);padding:10px 24px;display:flex;align-items:center;gap:12px;min-height:60px}
+.top h1{font-size:18px;margin:0}.crumb{color:var(--mut);font-size:11.5px}.burger{display:none;padding:6px 10px}
+.content{max-width:980px;margin:0 auto;padding:20px 24px 60px}.ov{display:none}
+.page{display:none}.page.on{display:block}
+#status{margin:0 0 14px;padding:10px 14px;border-radius:10px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--br);font-size:13px;white-space:pre-wrap;position:sticky;top:68px;z-index:9}#status:empty{display:none}#status.ok{border-left-color:var(--ok)}#status.warn{border-left-color:var(--warn)}#status.err{border-left-color:var(--err)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}.stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}.stat span{display:block;font-size:12px;color:var(--mut)}.stat b{font-size:22px}
+.cards2{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cards2 .card p{margin:0 0 12px;color:var(--mut)}ol.alur{margin:6px 0 0;padding-left:20px;color:var(--mut)}ol.alur li{margin:4px 0}
+@media(max-width:860px){.side{transform:translateX(-100%)}.side.open{transform:none}.ov.on{display:block;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:25}.main{margin-left:0}.burger{display:inline-block}.content{padding:14px}.top{padding:10px 14px}}
+@media(max-width:700px){.cards2{grid-template-columns:1fr}}
+.btnlink{display:inline-block;background:var(--br);color:#fff;text-decoration:none;padding:9px 14px;border-radius:8px;font-weight:600}.btnlink:hover{opacity:.9}
+ol.tut{margin:10px 0 0;padding-left:22px}ol.tut li{margin:10px 0;line-height:1.55}ol.tut li>span{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.note{background:#f5f3ff;border:1px solid #ddd6fe;border-radius:10px;padding:10px 12px;margin-top:12px;font-size:13px}.note b{display:block;margin-bottom:2px}.note.w{background:#fffbeb;border-color:#fde68a}
+.tut code,.note code{background:#eef0fb;padding:1px 5px;border-radius:4px;font:12.5px ui-monospace,Menlo,Consolas,monospace}
+</style></head><body><div class="app">
+<aside class="side" id="side">
+<div class="brand"><b>Alat Bantu Penyusun Soal</b><span>Format CBT · Gemini</span></div>
+<nav class="nav">
+<button type="button" id="nav_home" onclick="nav('home')"><span class="ic">🏠</span>Beranda</button>
+<h6>Pengaturan</h6>
+<button type="button" id="nav_api" onclick="nav('api')"><span class="ic">🔑</span>API &amp; Model</button>
+<h6>Buat soal</h6>
+<button type="button" id="nav_buat" onclick="nav('buat')"><span class="ic">📚</span>Dari materi</button>
+<button type="button" id="nav_paste" onclick="nav('paste')"><span class="ic">📋</span>Paste soal</button>
+<h6>Hasil</h6>
+<button type="button" id="nav_hasil" onclick="nav('hasil')"><span class="ic">📄</span>Hasil &amp; unduh<span class="badge" id="badge"></span></button>
+</nav>
+<div class="sfoot"><a href="portal.html" style="color:#c7d2fe;text-decoration:none;font-weight:600;display:block;margin-bottom:6px">← Kembali ke Menu Utama PDP</a>Hasil mengikuti format unggah Word aplikasi CBT.</div>
+</aside>
+<div class="ov" id="ov" onclick="toggleSide()"></div>
+<div class="main">
+<header class="top"><button type="button" class="burger" onclick="toggleSide()" aria-label="Menu">☰</button><div><div class="crumb" id="crumb"></div><h1 id="ptitle"></h1></div></header>
+<div class="content">
+<div id="status"></div>
+
+<section class="page" id="pg_home">
+<div class="stats"><div class="stat"><span>API key</span><b id="st_key">-</b></div><div class="stat"><span>Soal di skema</span><b id="st_skema">0</b></div><div class="stat"><span>Soal di hasil</span><b id="st_hasil">0</b></div></div>
+<div class="cards2">
+<div class="card"><h2>Buat dari materi</h2><p>Susun skema: tiap materi punya bentuk soal, jumlah soal, dan stimulus (bacaan, dialog, tabel). Gemini membuat soal dan kuncinya.</p><button class="p" type="button" onclick="nav('buat')">Mulai</button></div>
+<div class="card"><h2>Paste soal</h2><p>Tempel soal yang sudah ada. Aplikasi merapikannya ke format CBT, dan kunci yang belum ada dibuatkan AI.</p><button class="p" type="button" onclick="nav('paste')">Mulai</button></div>
+</div>
+<div class="card"><h2>Alur kerja</h2><ol class="alur"><li>Isi API key Gemini di menu API &amp; Model.</li><li>Pilih Dari materi atau Paste soal, lalu isi data dan klik tombol buat.</li><li>Periksa dan edit di menu Hasil &amp; unduh, terutama kunci jawaban.</li><li>Unduh .docx, lalu unggah di menu Buat Soal aplikasi CBT.</li></ol></div>
+</section>
+
+<section class="page" id="pg_api">
+<div class="card"><h2>API key Gemini</h2>
+<label>API key</label><input id="key" type="password" placeholder="AIza…" autocomplete="off">
+<label class="chk"><input type="checkbox" id="remember" checked> Simpan di browser ini</label>
+<div class="row2"><div><label>Model</label><input id="model" list="models" value="gemini-2.5-flash"><datalist id="models"></datalist></div>
+<div style="align-self:end"><button type="button" onclick="loadModels()" style="width:100%">Muat daftar model</button></div></div>
+<div class="btns"><button type="button" onclick="clearKey()">Hapus key dari browser</button></div>
+<p class="hint">Key disimpan sebagai teks biasa di localStorage browser ini dan hanya dikirim ke Google. Pakai komputer pribadi, dan batasi key di Google AI Studio.</p></div>
+<div class="card"><h2>Tutorial: mendapatkan dan menyalin API key</h2>
+<p class="hint" style="margin:0 0 6px">Cukup dilakukan sekali. Batas dan biaya pemakaian mengikuti ketentuan akun Google Anda, jadi cek kuotanya di Google AI Studio.</p>
+<a class="btnlink" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Buka halaman API key Google AI Studio</a>
+<ol class="tut">
+<li><b>Masuk dengan akun Google.</b><span>Halaman di atas terbuka di tab baru. Jika memakai akun sekolah dan gagal, coba dengan akun Google pribadi.</span></li>
+<li><b>Setujui Terms of Service (pengguna baru).</b><span>Untuk pengguna baru, Google AI Studio otomatis membuatkan project dan satu API key bawaan.</span></li>
+<li><b>Klik <code>Create API key</code> jika belum ada key.</b><span>Pilih project (atau buat project baru), lalu key akan muncul di daftar pada halaman API Keys.</span></li>
+<li><b>Salin key.</b><span>Klik ikon salin di samping key, atau klik key itu lalu pilih teks dan salin (Ctrl+C di komputer, tekan lama lalu Salin di HP). Key berupa teks panjang, biasanya berawalan <code>AIza</code>.</span></li>
+<li><b>Tempel di kolom <code>API key</code> di atas.</b><span>Pastikan kotak "Simpan di browser ini" tercentang supaya tidak perlu menempel lagi.</span></li>
+<li><b>Uji key dengan tombol <code>Muat daftar model</code>.</b><span>Jika muncul pesan "... model tersedia", key berfungsi dan Anda bisa mulai membuat soal. Jika muncul pesan gagal, salin ulang key dan pastikan tidak ada spasi di awal atau akhir.</span></li>
+</ol>
+<div class="note w"><b>Tombol Create API key tidak bisa diklik?</b>Jika muncul pesan "You do not have permission to create a key in this project", akun Anda tidak punya izin di project itu. Buat project Google Cloud baru yang tidak terhubung ke organisasi, atau minta admin project memberi peran seperti Project Editor. Jika Anda sudah punya akun Google Cloud, AI Studio tidak membuat project bawaan: buka <code>Dashboard</code> lalu <code>Projects</code> lalu <code>Import projects</code>, pilih project, kemudian buat key di halaman API Keys.</div>
+<div class="note"><b>Jaga kerahasiaan key</b>Jangan kirim key ke orang lain atau menaruhnya di tempat umum. Jika bocor, buat key baru di AI Studio dan hapus yang lama. Di halaman API Keys, key berlabel <code>Unrestricted</code> bisa diamankan: arahkan kursor ke labelnya, klik <code>Add restrictions</code>, pilih <code>Restrict to Gemini API only</code>, lalu <code>Restrict key</code>.</div>
+</div>
+</section>
+
+<section class="page" id="m_buat">
+<div class="card" id="infoCard"><h2>Info soal</h2>
+<div class="row2"><div><label>Mata pelajaran</label><input id="mapel" placeholder="Matematika"></div><div><label>Kelas / tingkat</label><input id="kelas" placeholder="X SMK"></div></div>
+<div class="row2"><div><label>Poin soal objektif</label><input type="number" id="p_obj" min="1" value="10"></div><div><label>Poin essay</label><input type="number" id="p_es" min="1" value="15"></div></div></div>
+<div class="card"><h2>Skema materi</h2>
+<div class="row2"><div><label>Bentuk soal untuk semua materi</label><select id="massal" onchange="applyMassal()"><option value="">— atur per materi —</option><option value="PG">PG semua</option><option value="PGK">PGK semua</option><option value="BS">B/S semua</option><option value="RB">RB semua</option><option value="ESSAY">Essay semua</option><option value="CAMPURAN">Campuran semua</option></select></div>
+<div><label>Total soal (lalu dibagi rata)</label><div style="display:flex;gap:6px"><input type="number" id="total" min="1" placeholder="mis. 40"><button type="button" onclick="bagiRata()" style="white-space:nowrap">Bagi rata</button></div></div></div>
+<div id="rows"></div>
+<div class="btns"><button type="button" onclick="addRow()">+ Tambah materi</button></div>
+<div id="rsum" class="hint"></div></div>
+<div class="card"><h2>Pengaturan soal</h2>
+<div class="row2"><div><label>Tingkat kesulitan</label><select id="level"><option>campuran (mudah–sedang–sulit)</option><option>mudah</option><option>sedang</option><option>sulit / HOTS</option></select></div>
+<div><label>Bahasa soal</label><select id="bahasa"><option>Indonesia</option><option>Inggris</option><option>Jawa</option></select></div></div>
+<label>Catatan tambahan (opsional)</label><input id="catatan" placeholder="Mis. konteks dunia kerja TKJ, hindari soal hitungan panjang"></div>
+<div class="card" id="actionCard"><div class="btns" style="margin:0"><button class="p" id="go" type="button" onclick="generate()">Buat soal</button></div></div>
+</section>
+
+<section class="page" id="m_paste">
+<div class="card"><h2>Tempel soal</h2><label>Tempel soal di sini (dari Word/PDF/WA, nomor dan gaya bebas)</label><textarea id="paste" rows="14" placeholder="1. Ibu kota Indonesia adalah...&#10;A. Bandung&#10;B. Jakarta&#10;C. Surabaya&#10;D. Medan&#10;Kunci: B&#10;&#10;2. Jelaskan pengertian ..."></textarea>
+<label class="chk"><input type="checkbox" id="autokey" checked> Jika soal tidak punya kunci, AI membuatkan kunci</label>
+<p class="hint">AI hanya merapikan ke format CBT: redaksi soal dan urutan tidak diubah. Kunci yang sudah ada di teks (di bawah soal, "Jawaban: B", atau daftar kunci di akhir) dipakai apa adanya. Dialog dan tabel dikenali otomatis; dialog ditulis turun ke bawah, satu giliran bicara per baris. Kunci buatan AI ditandai di peringatan, periksa sebelum dipakai.</p></div>
+</section>
+
+<section class="page" id="pg_hasil">
+<div class="card"><h2>Hasil (bisa diedit)</h2>
+<textarea id="out" rows="26" spellcheck="false" oninput="check()" placeholder="Hasil soal muncul di sini dalam format Word CBT…"></textarea>
+<div id="sum" class="hint"></div>
+<div class="btns"><button type="button" onclick="renumber()">Nomori ulang</button><button type="button" onclick="copyOut()">Salin</button><button type="button" onclick="dlTxt()">Unduh .txt</button><button class="p" type="button" onclick="dlDocx()">Unduh .docx</button></div>
+<p class="hint">Gambar tidak dibuat otomatis. Tabel ditulis sebagai baris berawalan | (mis. | Nama | Nilai |) dan menjadi tabel Word saat diunduh .docx. Periksa kunci jawaban sebelum dipakai. Baris lain menjadi satu paragraf di Word.</p></div>
+</section>
+
+</div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), LS='cbt_gemini_';
+const store={get(k){try{return localStorage.getItem(LS+k)}catch(e){return null}},set(k,v){try{localStorage.setItem(LS+k,v)}catch(e){}},del(k){try{localStorage.removeItem(LS+k)}catch(e){}}};
+const FIELDS=['model','mapel','kelas','total','level','bahasa','p_obj','p_es','catatan'];
+(function init(){const k=store.get('key');if(k)$('key').value=k;FIELDS.forEach(f=>{const v=store.get(f);if(v!==null)$(f).value=v});})();
+function saveSettings(){FIELDS.forEach(f=>store.set(f,$(f).value));if($('remember').checked&&$('key').value.trim())store.set('key',$('key').value.trim());else store.del('key')}
+function clearKey(){store.del('key');$('key').value='';say('Key dihapus dari browser ini.','ok')}
+function say(t,c){const s=$('status');s.textContent=t;s.className=c||''}
+const API='https://generativelanguage.googleapis.com/v1beta/';
+async function loadModels(){const key=$('key').value.trim();if(!key)return say('Isi API key dulu.','err');
+ try{const r=await fetch(API+'models?pageSize=100',{headers:{'x-goog-api-key':key}});const d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||r.status);
+ const ms=(d.models||[]).filter(m=>/generateContent/.test((m.supportedGenerationMethods||[]).join())&&/gemini/.test(m.name)).map(m=>m.name.replace('models/',''));
+ $('models').innerHTML=ms.map(m=>`<option value="${m}">`).join('');say(ms.length+' model tersedia. Klik kolom Model untuk memilih.','ok')}catch(e){say('Gagal memuat model: '+e.message,'err')}}
+const TYPES=['PG','PGK','BS','RB','ESSAY'];
+const TLAB={PG:'PG (pilihan ganda)',PGK:'PGK (PG kompleks)',BS:'B/S (benar/salah)',RB:'RB (kolom)',ESSAY:'Essay (uraian)',CAMPURAN:'Campuran'};
+const STIM={none:'Tanpa stimulus',bacaan:'Teks bacaan',dialog:'Dialog (percakapan)',tabel:'Tabel data'};
+const newRow=o=>Object.assign({materi:'',bentuk:'PG',jumlah:5,c:{PG:0,PGK:0,BS:0,RB:0,ESSAY:0},stim:'none',per:3},o||{});
+let ROWS=[];
+(function(){try{const r=JSON.parse(store.get('rows')||'null');if(Array.isArray(r)&&r.length)ROWS=r.map(x=>newRow(x))}catch(e){}if(!ROWS.length)ROWS=[newRow({jumlah:10})]})();
+const rowN=r=>r.bentuk==='CAMPURAN'?TYPES.reduce((a,t)=>a+(parseInt(r.c[t],10)||0),0):(parseInt(r.jumlah,10)||0);
+function rowCounts(r){const o={PG:0,PGK:0,BS:0,RB:0,ESSAY:0};if(r.bentuk==='CAMPURAN')TYPES.forEach(t=>o[t]=Math.max(0,parseInt(r.c[t],10)||0));else o[r.bentuk]=rowN(r);return o}
+function scale(c,x){const s=TYPES.reduce((a,t)=>a+(+c[t]||0),0),o={};if(!s){TYPES.forEach(t=>o[t]=0);o.PG=x;return o}let used=0;const fr=[];TYPES.forEach(t=>{const e=(+c[t]||0)*x/s;o[t]=Math.floor(e);used+=o[t];fr.push([t,e-o[t]])});fr.sort((a,b)=>b[1]-a[1]);for(let i=0;used<x;i=(i+1)%fr.length){o[fr[i][0]]++;used++}return o}
+function setN(r,x){if(r.bentuk==='CAMPURAN')r.c=scale(r.c,x);else r.jumlah=x}
+function sumInfo(){const t=ROWS.reduce((a,r)=>a+rowN(r),0);$('rsum').textContent='Total: '+t+' soal dari '+ROWS.length+' materi.'}
+function saveRows(){store.set('rows',JSON.stringify(ROWS))}
+function upd(i,k,v){ROWS[i][k]=v;saveRows();sumInfo()}
+function updC(i,t,v){ROWS[i].c[t]=Math.max(0,parseInt(v,10)||0);const e=document.getElementById('rj'+i);if(e)e.value=rowN(ROWS[i]);saveRows();sumInfo()}
+function setBentuk(i,v){const r=ROWS[i],n=rowN(r);r.bentuk=v;if(v==='CAMPURAN')r.c=scale({PG:6,PGK:1,BS:1,RB:0,ESSAY:2},n);else r.jumlah=n;renderRows()}
+function setStim(i,v){ROWS[i].stim=v;renderRows()}
+function addRow(){ROWS.push(newRow({jumlah:5}));renderRows();const e=document.querySelectorAll('#rows .mrow textarea');if(e.length)e[e.length-1].focus()}
+function delRow(i){if(ROWS.length>1)ROWS.splice(i,1);else ROWS=[newRow({jumlah:5})];renderRows()}
+function applyMassal(){const v=$('massal').value;if(!v)return;ROWS.forEach(r=>{const n=rowN(r);if(v==='CAMPURAN'){r.bentuk='CAMPURAN';r.c=scale({PG:6,PGK:1,BS:1,RB:0,ESSAY:2},n)}else{r.bentuk=v;r.jumlah=n}});$('massal').value='';renderRows();say('Bentuk soal semua materi diubah. Bisa diubah lagi per materi.','ok')}
+function bagiRata(){const n=ROWS.length,cur=ROWS.reduce((a,r)=>a+rowN(r),0);let tot=parseInt($('total').value,10);if(!tot||tot<1)tot=cur;if(!tot)return say('Isi total soal dulu.','err');
+ const b=Math.floor(tot/n),m=tot%n;ROWS.forEach((r,i)=>setN(r,b+(i<m?1:0)));$('total').value=tot;renderRows();say('Total '+tot+' soal dibagi rata ke '+n+' materi'+(m?' (sisa '+m+' soal ke materi pertama).':'.'),'ok')}
+function renderRows(){$('rows').innerHTML=ROWS.map((r,i)=>{const camp=r.bentuk==='CAMPURAN';
+ return `<div class="mrow"><div class="mh"><b>Materi ${i+1}</b><button type="button" class="x" onclick="delRow(${i})">Hapus</button></div>
+<label>Materi / topik (boleh tempel teks materi)</label><textarea rows="3" oninput="upd(${i},'materi',this.value)" placeholder="Contoh: Teorema Pythagoras dan penerapannya">${esc(r.materi)}</textarea>
+<div class="row3"><div><label>Bentuk soal</label><select onchange="setBentuk(${i},this.value)">${Object.keys(TLAB).map(k=>`<option value="${k}"${k===r.bentuk?' selected':''}>${TLAB[k]}</option>`).join('')}</select></div>
+<div><label>Jumlah soal</label>${camp?`<input id="rj${i}" type="number" value="${rowN(r)}" readonly>`:`<input type="number" min="0" value="${rowN(r)}" oninput="upd(${i},'jumlah',Math.max(0,parseInt(this.value,10)||0))">`}</div>
+<div><label>Stimulus</label><select onchange="setStim(${i},this.value)">${Object.keys(STIM).map(k=>`<option value="${k}"${k===r.stim?' selected':''}>${STIM[k]}</option>`).join('')}</select></div></div>
+${camp?`<div class="row" style="margin-top:6px">${TYPES.map(t=>`<div><label>${t==='BS'?'B/S':t==='ESSAY'?'Essay':t}</label><input type="number" min="0" value="${r.c[t]}" oninput="updC(${i},'${t}',this.value)"></div>`).join('')}</div>`:''}
+${r.stim!=='none'?`<div class="row2"><div><label>Soal per ${r.stim==='dialog'?'dialog':r.stim==='tabel'?'tabel':'bacaan'}</label><input type="number" min="1" value="${r.per}" oninput="upd(${i},'per',Math.max(1,parseInt(this.value,10)||1))"></div><div></div></div>`:''}
+</div>`}).join('');saveRows();sumInfo()}
+let MODE='buat';
+const PGID={home:'pg_home',api:'pg_api',buat:'m_buat',paste:'m_paste',hasil:'pg_hasil'},PTITLE={home:'Beranda',api:'API & Model',buat:'Buat dari Materi',paste:'Paste Soal',hasil:'Hasil & Unduh'};
+function closeSide(){$('side').classList.remove('open');$('ov').classList.remove('on')}
+function toggleSide(){const o=$('side').classList.toggle('open');$('ov').classList.toggle('on',o)}
+function refreshHome(){$('st_key').textContent=$('key').value.trim()?'Terisi':'Belum diisi';$('st_skema').textContent=ROWS.reduce((a,r)=>a+rowN(r),0);$('st_hasil').textContent=($('out').value.match(/^\d+\.\s*\[(?:PG|PGK|BS|RB|ESSAY)\]/gmi)||[]).length}
+function show(p){if(p==='buat'||p==='paste')MODE=p;
+ Object.keys(PGID).forEach(k=>{$(PGID[k]).classList.toggle('on',k===p);$('nav_'+k).classList.toggle('on',k===p)});
+ if(p==='buat'||p==='paste'){const h=$(PGID[p]);h.insertBefore($('infoCard'),h.firstChild);h.appendChild($('actionCard'));$('go').textContent=p==='paste'?'Rapikan ke format CBT':'Buat soal'}
+ if(p==='home')refreshHome();$('ptitle').textContent=PTITLE[p];$('crumb').textContent='Alat Bantu Penyusun Soal';closeSide();window.scrollTo(0,0)}
+function nav(p){say('');show(p)}
+function setMode(m){show(m)}
+const SCHEMA=`Keluarkan HANYA JSON array tanpa teks lain. Setiap elemen:
+{"type":"PG|PGK|BS|RB|ESSAY","teks":"pertanyaan","opsi":["teks opsi tanpa huruf A/B"],"kunci":["A"],"kunci_ai":false,"kolom":["Kolom1","Kolom2"],"pernyataan":[{"teks":"pernyataan","kolom":"Kolom1"}],"bacaan":"teks bacaan atau null","tabel":null}
+Isi "opsi" dan "kunci" untuk PG/PGK/BS (BS: opsi ["Benar","Salah"], kunci ["A"] bila benar). Isi "kolom" dan "pernyataan" hanya untuk RB (nama kolom pada pernyataan harus persis sama dengan salah satu "kolom", tanpa tanda "=" pada teks pernyataan). ESSAY tanpa opsi. Field "tabel" diisi hanya bila ada tabel (aturannya di atas), selain itu null.`;
+const TABLE_RULE=`Aturan TABEL: tabel ditaruh di field "tabel" berupa array baris, tiap baris array teks sel, contoh [["Nama","Nilai"],["Ani","80"]]. Baris pertama adalah judul kolom. Maksimal 8 baris dan 6 kolom, isi sel singkat tanpa karakter "|". Semua soal dalam satu kelompok tabel memuat "tabel" yang PERSIS sama. Field "bacaan" boleh berisi kalimat pengantar singkat (mis. "Perhatikan tabel berikut!") atau null. Field "teks" hanya berisi pertanyaan. Data pada tabel harus konsisten dan cukup untuk menjawab soal.`;
+const DIALOG_RULE=`Aturan DIALOG: percakapan/dialog selalu ditaruh di field "bacaan", BUKAN di "teks". Tulis SETIAP giliran bicara pada baris baru (dipisah karakter \\n) dengan format "Nama: kalimat", sehingga dialog tampil turun ke bawah, tidak menyamping dalam satu baris. Field "teks" hanya berisi pertanyaannya (mis. "Perhatikan dialog di atas! ...").`;
+function buildPastePrompt(){const ak=$('autokey').checked;
+ return `Kamu adalah asisten guru yang merapikan soal ujian ke format aplikasi CBT. Berikut teks soal yang ditempel guru (penomoran dan gaya penulisan bebas):
+<<<SOAL
+${$('paste').value.trim()}
+SOAL>>>
+Konteks: mata pelajaran ${$('mapel').value.trim()||'-'}; kelas ${$('kelas').value.trim()||'-'}.
+Tugas:
+- Pertahankan redaksi soal dan opsi SEPERSIS aslinya (boleh memperbaiki spasi atau typo yang jelas). Jangan menambah, mengurangi, menerjemahkan, atau mengubah urutan soal.
+- Tentukan jenis tiap soal: PG = pilihan ganda 1 jawaban benar; PGK = pilihan ganda kompleks (2 atau lebih jawaban benar, biasanya berbunyi "pilih dua/semua jawaban yang benar"); BS = benar/salah atau setuju/tidak setuju (opsi ["Benar","Salah"]); RB = beberapa pernyataan yang digolongkan ke 2-4 kolom; ESSAY = uraian tanpa opsi.
+- Hapus nomor soal dan huruf opsi dari teks. Opsi maksimal 5.
+- Kunci jawaban: bila sudah ada di teks (di bawah soal, "Kunci:", "Jawaban:", atau daftar kunci di akhir naskah), pakai itu dan isi "kunci_ai": false. ${ak?'Bila TIDAK ada kunci untuk suatu soal, tentukan sendiri jawaban yang paling benar (hitung dengan teliti untuk soal hitungan), isi "kunci", dan isi "kunci_ai": true.':'Bila tidak ada kunci untuk suatu soal, isi "kunci": [] dan "kunci_ai": false.'} ESSAY tidak memakai kunci.
+- Teks bacaan/stimulus yang dipakai beberapa soal berurutan masuk ke field "bacaan" dengan teks yang PERSIS sama pada setiap soal dalam kelompok; teks bacaan tidak ikut di "teks".
+- ${DIALOG_RULE} Kenali dialog dari baris atau kalimat yang bergantian pembicara (mis. "A: ...", "B: ...", "Tia: ...", "Budi: ..."), walau di naskah asli ditulis menyamping dalam satu paragraf.
+- Bila di naskah ada tabel (kolom berbaris, dipisah tab atau tanda |, atau hasil salin dari Word), masukkan ke field "tabel" sebagai array baris (baris pertama judul kolom). ${TABLE_RULE} Tabel dikelompokkan seperti bacaan: soal yang memakai tabel yang sama memuat "tabel" yang persis sama.
+- Bila soal merujuk gambar/tabel yang tidak ada di teks, tetap masukkan soalnya dan tambahkan " [GAMBAR/TABEL TIDAK DISERTAKAN]" di akhir teks soal.
+${SCHEMA}`}
+function buildPrompt(){const v=f=>$(f).value.trim();
+ const rs=ROWS.map((r,i)=>({i:i+1,m:r.materi.trim(),c:rowCounts(r),n:rowN(r),r})).filter(x=>x.n>0&&x.m);
+ const tot=rs.reduce((a,x)=>a+x.n,0),dlg=rs.some(x=>x.r.stim==='dialog'),tbl=rs.some(x=>x.r.stim==='tabel');
+ const skema=rs.map(x=>{const f=TYPES.filter(t=>x.c[t]>0).map(t=>t+' '+x.c[t]).join(', ');
+  const st=x.r.stim==='dialog'?`semua soal materi ini berstimulus DIALOG; satu dialog dipakai ${x.r.per} soal berurutan`:x.r.stim==='bacaan'?`semua soal materi ini berstimulus TEKS BACAAN; satu bacaan dipakai ${x.r.per} soal berurutan`:x.r.stim==='tabel'?`semua soal materi ini berstimulus TABEL DATA; satu tabel dipakai ${x.r.per} soal berurutan`:'tanpa stimulus';
+  return `Materi ${x.i}: ${x.m}\n  - Jumlah soal: ${x.n} (${f})\n  - Stimulus: ${st}`}).join('\n');
+ return `Kamu adalah guru ahli pembuat soal ujian sekolah. Buat soal ujian dengan ketentuan:
+- Mata pelajaran: ${v('mapel')||'-'}; kelas/tingkat: ${v('kelas')||'-'}
+- Tingkat kesulitan: ${v('level')}; bahasa soal: ${v('bahasa')}
+- Total ${tot} soal, disusun menurut skema materi berikut. Jumlah soal dan jenis soal tiap materi harus TEPAT sesuai skema, dan soal dikeluarkan berurutan mulai Materi 1, Materi 2, dst. Soal berstimulus dikelompokkan berurutan, dan soal-soal itu DIHITUNG dalam jumlah materinya, bukan tambahan.
+${skema}
+${v('catatan')?'- Catatan: '+v('catatan')+'\n':''}
+Jenis soal: PG = pilihan ganda 1 jawaban benar (4-5 opsi); PGK = pilihan ganda kompleks, 2 atau lebih jawaban benar; BS = benar/salah atau setuju/tidak setuju; RB = 3-6 pernyataan yang digolongkan ke 2-4 kolom; ESSAY = uraian.
+Aturan: jangan membuat soal yang butuh gambar. ${tbl?'':'Jangan membuat soal yang butuh tabel. '}Pengecoh harus masuk akal. Satu jawaban benar yang pasti untuk PG. Setiap soal dalam satu kelompok stimulus memuat field "bacaan" dengan teks yang PERSIS sama (termasuk pemisah baris); soal tanpa stimulus mengisi "bacaan": null.
+${dlg?DIALOG_RULE+' Dialog terdiri dari 4-8 giliran bicara dan sesuai materi.\n':''}${tbl?TABLE_RULE+'\n':''}${SCHEMA}`}
+const STOPL=new Set(['note','example','answer','question','kunci','poin','bacaan','catatan','contoh','sumber','source','jawaban','soal','text','teks','dialog','conversation','keterangan','ket']);
+function normTabel(t){if(t&&!Array.isArray(t)&&Array.isArray(t.baris))t=t.baris;if(!Array.isArray(t))return null;const r=t.filter(Array.isArray).map(x=>x.map(c=>one(c).replace(/\|/g,'/')));if(!r.length)return null;const nc=Math.max(...r.map(x=>x.length));if(nc<1)return null;return r.map(x=>{while(x.length<nc)x.push('');return x})}
+function fixDialog(t){return t.split('\n').map(line=>{
+ const ms=[...line.matchAll(/(^|\s)([A-Z][A-Za-z]{0,14}):\s+/g)].filter(m=>!STOPL.has(m[2].toLowerCase()));
+ const cnt={};ms.forEach(m=>cnt[m[2]]=(cnt[m[2]]||0)+1);
+ if(ms.length<3||Object.keys(cnt).length<2||!Object.values(cnt).some(x=>x>=2))return line;
+ const cuts=ms.map(m=>m.index+m[1].length),parts=[line.slice(0,cuts[0])];cuts.forEach((c,i)=>parts.push(line.slice(c,cuts[i+1])));
+ return parts.map(x=>x.trim()).filter(Boolean).join('\n')}).join('\n')}
+function extractDialog(t){const lines=fixDialog(t).split('\n').map(x=>x.trim()).filter(Boolean),idx=[],lab=new Set();
+ lines.forEach((l,i)=>{const m=l.match(/^([A-Z][A-Za-z]{0,14}):\s+\S/);if(m&&!STOPL.has(m[1].toLowerCase())){idx.push(i);lab.add(m[1])}});
+ if(idx.length<3||lab.size<2)return null;const f=idx[0],l=idx[idx.length-1];
+ return{bac:lines.slice(f,l+1).join('\n'),q:lines.slice(0,f).concat(lines.slice(l+1)).join(' ').trim()}}
+function parseJson(t,trunc){t=t.replace(/^\s*```(?:json)?/i,'').replace(/```\s*$/,'').trim();try{return JSON.parse(t)}catch(e){}
+ const i=t.lastIndexOf('},');if(i>0){try{const a=JSON.parse(t.slice(0,i+1)+']');a._cut=true;return a}catch(e){}}throw new Error('Jawaban Gemini bukan JSON yang valid. Coba lagi.')}
+async function generate(){const key=$('key').value.trim();if(!key)return say('Isi API key dulu.','err');if(MODE==='paste'){if(!$('paste').value.trim())return say('Tempel soalnya dulu.','err')}else{if(!ROWS.some(r=>r.materi.trim()&&rowN(r)>0))return say('Isi minimal satu materi dengan jumlah soal lebih dari 0.','err')}
+ saveSettings();$('go').disabled=true;say(MODE==='paste'?'Merapikan soal dengan Gemini… (bisa 20–60 detik)':'Meminta soal ke Gemini… (bisa 20–60 detik)');
+ try{const r=await fetch(API+'models/'+encodeURIComponent($('model').value.trim())+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+  body:JSON.stringify({contents:[{role:'user',parts:[{text:MODE==='paste'?buildPastePrompt():buildPrompt()}]}],generationConfig:{temperature:MODE==='paste'?0.2:0.7,responseMimeType:'application/json',maxOutputTokens:30000}})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||('HTTP '+r.status));
+  const c=d.candidates&&d.candidates[0];if(!c||!c.content)throw new Error('Gemini tidak mengembalikan jawaban'+(d.promptFeedback?' (diblokir: '+d.promptFeedback.blockReason+')':'')+'.');
+  const items=parseJson(c.content.parts.map(p=>p.text||'').join(''));const w=[];if(MODE==='buat'){const exp=ROWS.filter(r=>r.materi.trim()).reduce((a,r)=>a+rowN(r),0);if(Array.isArray(items)&&items.length!==exp)w.push(`Jumlah soal dari Gemini ${items.length}, diminta ${exp}. Periksa lalu tambah atau kurangi manual.`);const sk=ROWS.filter(r=>!r.materi.trim()&&rowN(r)>0).length;if(sk)w.push(`${sk} materi tanpa teks materi dilewati.`)}if(items._cut||c.finishReason==='MAX_TOKENS')w.push(MODE==='paste'?'Jawaban terpotong, sebagian soal terakhir mungkin hilang. Tempel soal dalam beberapa bagian.':'Jawaban terpotong, sebagian soal terakhir mungkin hilang. Kurangi jumlah soal.');
+  $('out').value=toText(items,w);check();say(w.length?w.join('\n'):'Selesai. Periksa hasilnya, lalu unduh.',w.length?'warn':'ok');show('hasil')}
+ catch(e){say('Gagal: '+e.message,'err')}finally{$('go').disabled=false}}
+const L='ABCDE',one=s=>String(s==null?'':s).replace(/\s*\n+\s*/g,' ').trim();
+function toText(items,w){const o=[],aiK=[];let n=0,prev=null;const po=$('p_obj').value||10,pe=$('p_es').value||15;
+ items.forEach(q=>{const b=q&&q.bacaan!=null?String(q.bacaan).trim():'';q._bc=(b&&!/^null$/i.test(b))?fixDialog(b):null;if(!q._bc&&q.teks&&/\n/.test(String(q.teks))){const d=extractDialog(String(q.teks));if(d){q._bc=d.bac;q.teks=d.q}}});
+ const tbMsg={Indonesia:'Perhatikan tabel berikut.',Inggris:'Study the table below.',Jawa:'Cermati tabel ing ngisor iki.'}[$('bahasa').value]||'Perhatikan tabel berikut.';
+ items.forEach(q=>{q._tb=normTabel(q&&q.tabel);if(q._tb&&!q._bc)q._bc=tbMsg;q._key=q._bc?q._bc+(q._tb?'\u0001'+JSON.stringify(q._tb):''):null});
+ items.forEach((q,idx)=>{const T=String(q.type||'').toUpperCase();if(!['PG','PGK','BS','RB','ESSAY'].includes(T)){w.push('Jenis soal tidak dikenal dilewati: '+q.type);return}
+  n++;const bc=q._bc,bk=bc?q._key:null;
+  if(bc&&bk!==prev){let c=0;for(let j=idx;j<items.length&&items[j]._key===bk;j++)c++;
+   o.push(`Bacaan (untuk ${c} soal): `+bc.split(/\n+/).map(x=>x.replace(/^\s*\d+[.)]\s+/,'')).join('\n'));if(q._tb)q._tb.forEach(r=>o.push('| '+r.join(' | ')+' |'))}prev=bk;
+  o.push(`${n}. [${T}] ${one(q.teks)}`);
+  if(T==='PG'||T==='PGK'||T==='BS'){const ops=(q.opsi||[]).slice(0,5).map(s=>one(s).replace(/^[A-E][.)]\s+/,''));if(T==='BS'&&!ops.length)ops.push('Benar','Salah');
+   if(ops.length<2)w.push(`Soal ${n}: opsi kurang dari 2.`);ops.forEach((s,i)=>o.push(`${L[i]}. ${s}`));
+   const k=(q.kunci||[]).map(x=>String(x).trim().toUpperCase().charAt(0)).filter(x=>L.includes(x)&&L.indexOf(x)<ops.length);
+   if(!k.length)w.push(`Soal ${n} [${T}]: tanpa kunci (akan dinilai manual).`);else{if(T!=='PGK'&&k.length>1)w.push(`Soal ${n}: ${T} punya lebih dari 1 kunci.`);if(q.kunci_ai===true)aiK.push(n);o.push('Kunci: '+(T==='PGK'?k.join(', '):k[0]))}}
+  else if(T==='RB'){const kol=(q.kolom||[]).map(one).filter(Boolean).slice(0,4);o.push('KOLOM: '+kol.join(' | '));
+   (q.pernyataan||[]).forEach(p=>{if(!kol.includes(one(p.kolom)))w.push(`Soal ${n} [RB]: kolom "${p.kolom}" tidak cocok.`);o.push(`${one(p.teks).replace(/=/g,' sama dengan ')} = ${one(p.kolom)}`)})}
+  o.push('Poin: '+(T==='ESSAY'?pe:po))});if(aiK.length)w.push(`Kunci dibuat AI (bukan dari naskah) untuk ${aiK.length} soal: no. ${aiK.join(', ')}. Periksa sebelum dipakai.`);return o.join('\n')}
+function check(){const t=$('out').value,L2=t.split('\n'),c={};let exp=1,bad=[];
+ L2.forEach(l=>{const m=l.match(/^(\d+)\.\s*\[(PG|PGK|BS|RB|ESSAY)\]/i);if(m){c[m[2].toUpperCase()]=(c[m[2].toUpperCase()]||0)+1;if(+m[1]!==exp)bad.push(`nomor ${m[1]} (harusnya ${exp})`);exp=+m[1]+1}});
+ const tot=exp-1;$('badge').textContent=tot?tot:'';$('sum').innerHTML=tot?`<b>${tot} soal</b>: `+Object.entries(c).map(([k,v])=>k+' '+v).join(', ')+(bad.length?`<ul class="warn"><li>Nomor tidak berurutan: ${bad.slice(0,3).join('; ')}. Klik "Nomori ulang".</li></ul>`:''):''}
+function renumber(){let n=0;$('out').value=$('out').value.replace(/^\d+\.\s*(\[(?:PG|PGK|BS|RB|ESSAY)\])/gmi,(_,t)=>(++n)+'. '+t);check()}
+function copyOut(){navigator.clipboard.writeText($('out').value).then(()=>say('Disalin ke clipboard.','ok'),()=>{$('out').select();say('Pilih semua lalu salin manual (Ctrl+C).','warn')})}
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+const fname=()=>('soal-'+($('mapel').value.trim()||'cbt')).replace(/[^\w\-]+/g,'_');
+function dlTxt(){if(!$('out').value.trim())return say('Belum ada soal.','err');dl(new Blob([$('out').value],{type:'text/plain;charset=utf-8'}),fname()+'.txt')}
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const isTb=l=>/^\|.*\|$/.test(l);
+function docxTbl(rows){const nc=Math.max(...rows.map(r=>r.length)),w=Math.floor(9638/nc),bd=['top','left','bottom','right','insideH','insideV'].map(k=>`<w:${k} w:val="single" w:sz="4" w:space="0" w:color="000000"/>`).join('');
+ return `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${bd}</w:tblBorders></w:tblPr><w:tblGrid>${'<w:gridCol w:w="'+w+'"/>'.repeat(nc)}</w:tblGrid>`+rows.map((r,ri)=>'<w:tr>'+Array.from({length:nc},(_,i)=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/></w:tcPr><w:p><w:r>${ri===0?'<w:rPr><w:b/></w:rPr>':''}<w:t xml:space="preserve">${esc(r[i]||'')}</w:t></w:r></w:p></w:tc>`).join('')+'</w:tr>').join('')+'</w:tbl>'}
+function docxBody(t){const L=t.split('\n').map(l=>l.trim()).filter(Boolean);let h='',i=0;
+ while(i<L.length){if(isTb(L[i])){const rows=[];while(i<L.length&&isTb(L[i])){rows.push(L[i].slice(1,-1).split('|').map(c=>c.trim()));i++}h+=docxTbl(rows)+(i>=L.length?'<w:p/>':'')}
+  else{h+=`<w:p><w:r><w:t xml:space="preserve">${esc(L[i])}</w:t></w:r></w:p>`;i++}}return h}
+async function dlDocx(){const t=$('out').value.trim();if(!t)return say('Belum ada soal.','err');if(!window.JSZip)return say('Pustaka JSZip belum termuat (perlu internet). Gunakan Unduh .txt atau muat ulang halaman.','err');
+ const body=docxBody(t);
+ const z=new JSZip();z.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+ z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+ z.file('word/document.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>');
+ dl(await z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),fname()+'.docx')}
+renderRows();show($('key').value.trim()?'home':'api');
+</script></body></html>

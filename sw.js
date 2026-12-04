@@ -14,6 +14,7 @@ var LOKAL = [
  "bukuinduk-core.js",
  "bukuinduk-fields.js",
  "bukuinduk-guru.html",
+ "buka-chrome.js",
  "catatan-pengawas.html",
  "dashboard-kepsek.js",
  "desktopnav.js",

@@ -34,7 +34,8 @@
     'presensi-siswa.html': 'presiswa',
     'disiplin.html': 'disiplin',
     'pengaturan-admin.html': 'set',
-    'log-admin.html': 'log'
+    'log-admin.html': 'log',
+    'penyusun-soal.html': 'soalbantu'
   };
   // Halaman tanpa kode aplikasi, tetapi tetap ikut mode pemeliharaan & pengumuman.
   var HALAMAN_UMUM = { 'riwayat-pengingat.html': 1, 'predikat-guru.html': 1, 'portal.html': 1, 'siswa.html': 1, 'developer.html': 1 };
