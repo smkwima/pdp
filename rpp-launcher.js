@@ -14,11 +14,6 @@
   if (window.__rppLauncher) return;
   window.__rppLauncher = true;
 
-  // pemuka Chrome untuk tautan data-chrome (Alat Bantu Penyusun Soal tidak boleh jalan di dalam PWA)
-  if (!window.BukaChrome && !document.getElementById('bukaChromeScript')) {
-    var sc = document.createElement('script'); sc.id = 'bukaChromeScript'; sc.src = 'buka-chrome.js'; document.head.appendChild(sc);
-  }
-
   // Alamat RPP Maker di hosting (dengan garis miring di akhir).
   window.RPP_URL = 'https://wima15.github.io/rpp-maker/';
   // Alamat aplikasi Asesmen/Ujian (cbtwima) di hosting, dengan garis miring di akhir. SESUAIKAN.

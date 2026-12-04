@@ -94,7 +94,7 @@
       { k: 'ripe',  label: 'Pengingat',   judul: 'Riwayat Pengingat',   href: 'riwayat-pengingat.html', warna: 'oranye', sheetSaja: true, hanyaKepsek: true },
       { k: 'presensi', label: 'Presensi', judul: 'Presensi',          href: 'presensi.html', warna: 'hijau' },
       { k: 'presiswa', label: 'Pres. Siswa', judul: 'Presensi Siswa', href: 'presensi-siswa.html', warna: 'hijau' },
-      { k: 'soalbantu', label: 'Penyusun Soal', judul: 'Alat Bantu Penyusun Soal', href: 'penyusun-soal.html', chrome: true, warna: 'biru', sheetSaja: true, hanyaGuruAdmin: true },
+      { k: 'soalbantu', label: 'Penyusun Soal', judul: 'Alat Bantu Penyusun Soal', href: 'penyusun-soal.html', warna: 'biru', sheetSaja: true, hanyaGuruAdmin: true },
       { k: 'ijin',  label: 'Ijin',        judul: 'Ijin & Dinas Luar',   href: 'ijin.html', warna: 'biru' },
       { k: 'disiplin', label: 'Disiplin', judul: 'Rekap Kedisiplinan', href: 'disiplin.html', warna: 'hijau', sheetSaja: true, hanyaKepsek: true },
       { k: 'predikat', label: 'Predikat', judul: 'Predikat Guru & Staf', href: 'predikat-guru.html', warna: 'ungu', sheetSaja: true, hanyaAdmin: true },

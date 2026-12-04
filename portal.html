@@ -340,7 +340,7 @@
         'Pengaduan Siswa': 'Lihat laporan bullying dan pelanggaran dari siswa beserta nama pelapor (rahasia).'
       };
       var hasil = [];
-      daftarModul(true, false, false).filter(function (m) { return m.grup !== 'Administrasi' && !m.sso && !m.chrome && m.href !== 'penugasan-admin.html'; }).forEach(function (m) {
+      daftarModul(true, false, false).filter(function (m) { return m.grup !== 'Administrasi' && !m.sso && m.href !== 'penyusun-soal.html' && m.href !== 'penugasan-admin.html'; }).forEach(function (m) {
         if (desk[m.judul]) m.desc = desk[m.judul];
         hasil.push(m);
         if (m.judul === 'E-Rapor') {
@@ -371,8 +371,8 @@
         desc: 'Susun RPM, LKPD, asesmen, ATP dan Prota/Prosem dengan bantuan AI. Masuk otomatis dari PDP.' },
       { grup: 'Akademik', href: '#', sso: 'ujian', warna: 'c-biru', ikon: 'monitor-check', judul: 'Asesmen',
         desc: 'Ujian online. Guru & staf masuk otomatis tanpa login; panitia dan admin masuk dengan akun ujian.' },
-      { grup: 'Akademik', href: 'penyusun-soal.html', chrome: true, warna: 'c-biru', ikon: 'list-checks', judul: 'Alat Bantu Penyusun Soal',
-        desc: 'Susun soal format CBT dengan Gemini, lalu unduh Word untuk diunggah ke Asesmen. Dibuka di Chrome.' },
+      { grup: 'Akademik', href: 'penyusun-soal.html', warna: 'c-biru', ikon: 'list-checks', judul: 'Alat Bantu Penyusun Soal',
+        desc: 'Susun soal format CBT dengan Gemini, lalu unduh Word untuk diunggah ke Asesmen.' },
       { grup: 'Pembinaan & Mutu', href: admin ? 'supervisi-admin.html' : 'supervisi.html', warna: 'c-ungu', ikon: 'clipboard-check', judul: 'Supervisi',
         desc: admin ? 'Atur jadwal, form dan data supervisi akademik guru.' : 'Lihat jadwal, isi form supervisi, dan jawab wawancara supervisi.' },
       { grup: 'Pembinaan & Mutu', href: 'kinerja.html', warna: 'c-oranye', ikon: 'award', judul: admin ? 'Kinerja Guru' : 'Kinerja Saya',
