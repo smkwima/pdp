@@ -82,6 +82,7 @@ insert into public.akses_aplikasi (kode, nama) values
   ('gp',       'Guru & Penugasan'),
   ('pkl',      'Nilai PKL'),
   ('rpp',      'RPP Maker'),
+  ('asesmen',  'Asesmen'),
   ('sup',      'Supervisi'),
   ('kin',      'Kinerja'),
   ('rekan',    'Penilaian Rekan'),

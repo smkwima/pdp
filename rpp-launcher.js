@@ -26,6 +26,15 @@
     var nama = a.getAttribute('data-sso') === 'ujian' ? 'Asesmen' : 'RPP Maker';
     e.preventDefault();
     try {
+      // Asesmen bisa dikunci/disembunyikan developer (tabel akses_aplikasi, kode 'asesmen').
+      if (a.getAttribute('data-sso') === 'ujian' && window.AksesAplikasi) {
+        var ak = await AksesAplikasi.muat();
+        var kunci = ak && ak.kunci && ak.kunci.asesmen;
+        if (kunci && ak.peran !== 'developer') {
+          alert('Asesmen sedang dikunci.\n' + (kunci.keterangan || 'Hubungi admin atau developer.'));
+          return;
+        }
+      }
       var ses = await supabaseClient.auth.getSession();   // token otomatis diperbarui bila hampir habis
       var tk = ses && ses.data && ses.data.session && ses.data.session.access_token;
       if (!tk) throw new Error('no session');
