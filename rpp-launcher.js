@@ -17,7 +17,7 @@
   // Alamat RPP Maker di hosting (dengan garis miring di akhir).
   window.RPP_URL = 'https://wima15.github.io/rpp-maker/';
   // Alamat aplikasi Asesmen/Ujian (cbtwima) di hosting, dengan garis miring di akhir. SESUAIKAN.
-  window.UJIAN_URL = 'https://wima15.github.io/cbtwima/';
+  window.UJIAN_URL = 'https://smkwima.github.io/cbtwima/';
 
   document.addEventListener('click', async function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[data-sso="rpp"], a[data-sso="ujian"]') : null;
