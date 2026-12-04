@@ -369,6 +369,8 @@
         desc: admin ? 'Presensi harian siswa semua kelas, rekap harian/bulanan/semester, cetak PDF, dan sinkron data dari e-Rapor.' : 'Isi presensi siswa semua kelas (sakit, ijin, tanpa keterangan), lalu cetak rekap PDF.' },
       { grup: 'Akademik', href: '#', sso: true, warna: 'c-ungu', ikon: 'sparkles', judul: 'RPP Maker',
         desc: 'Susun RPM, LKPD, asesmen, ATP dan Prota/Prosem dengan bantuan AI. Masuk otomatis dari PDP.' },
+      { grup: 'Akademik', href: '#', sso: 'ujian', warna: 'c-biru', ikon: 'monitor-check', judul: 'Asesmen',
+        desc: 'Ujian online. Guru & staf masuk otomatis tanpa login; panitia dan admin masuk dengan akun ujian.' },
       { grup: 'Pembinaan & Mutu', href: admin ? 'supervisi-admin.html' : 'supervisi.html', warna: 'c-ungu', ikon: 'clipboard-check', judul: 'Supervisi',
         desc: admin ? 'Atur jadwal, form dan data supervisi akademik guru.' : 'Lihat jadwal, isi form supervisi, dan jawab wawancara supervisi.' },
       { grup: 'Pembinaan & Mutu', href: 'kinerja.html', warna: 'c-oranye', ikon: 'award', judul: admin ? 'Kinerja Guru' : 'Kinerja Saya',
@@ -411,7 +413,7 @@
         grupTerakhir = m.grup;
       }
       if (m.kunci) { h += '<a href="#" data-kunci="' + esc(m.kunci) + '" style="opacity:.55;"><i data-lucide="lock"></i>' + esc(m.judul) + '</a>'; return; }
-      h += '<a href="' + m.href + '"' + (m.sso ? ' data-sso="rpp"' : '') + (m.luar ? ' target="_blank" rel="noopener"' : '') + '><i data-lucide="' + m.ikon + '"></i>' + esc(m.judul) + '</a>';
+      h += '<a href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar ? ' target="_blank" rel="noopener"' : '') + '><i data-lucide="' + m.ikon + '"></i>' + esc(m.judul) + '</a>';
     });
     if (grupTerakhir) h += '</div>';
     document.getElementById('sideNav').outerHTML = '<div id="sideNav">' + h + '</div>';
@@ -424,7 +426,7 @@
           '<div class="pt-mod__ic c-abu"><i data-lucide="lock"></i></div>' +
           '<div><div class="pt-mod__t">' + esc(m.judul) + ' (dikunci)</div><div class="pt-mod__d">' + esc(m.kunci) + '</div></div></a>';
       }
-      return '<a class="pt-mod" href="' + m.href + '"' + (m.sso ? ' data-sso="rpp"' : '') + (m.luar ? ' target="_blank" rel="noopener"' : '') + '>' +
+      return '<a class="pt-mod" href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar ? ' target="_blank" rel="noopener"' : '') + '>' +
         '<div class="pt-mod__ic ' + m.warna + '"><i data-lucide="' + m.ikon + '"></i></div>' +
         '<div><div class="pt-mod__t">' + esc(m.judul) + '<i data-lucide="arrow-right"></i></div><div class="pt-mod__d">' + esc(m.desc) + '</div></div></a>';
     }).join('');
@@ -808,7 +810,7 @@
       } catch (x) { /* foto bersifat tambahan; abaikan galat */ }
     })();
 
-    var mods = staf ? daftarModul(false, false).filter(function (m) { return m.href === 'kinerja.html' || m.href === 'penilaian-rekan.html' || m.href === 'ijin.html' || m.href === 'presensi.html' || m.judul === 'Panduan PDP'; }).map(function (m) {
+    var mods = staf ? daftarModul(false, false).filter(function (m) { return m.href === 'kinerja.html' || m.href === 'penilaian-rekan.html' || m.href === 'ijin.html' || m.href === 'presensi.html' || m.judul === 'Asesmen' || m.judul === 'Panduan PDP'; }).map(function (m) {
       return m.href === 'kinerja.html' ? Object.assign({}, m, { desc: 'Tulis sendiri aspek bukti dukung kinerjamu, isi link dan keterangan, lalu ajukan ke Kepala Sekolah.' }) : m;
     }) : daftarModul(admin, kepsek, pengawas);
     // Aplikasi yang dikunci developer: tetap tampil, tetapi bergembok dan tidak bisa dibuka.

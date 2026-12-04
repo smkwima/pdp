@@ -16,10 +16,14 @@
 
   // Alamat RPP Maker di hosting (dengan garis miring di akhir).
   window.RPP_URL = 'https://wima15.github.io/rpp-maker/';
+  // Alamat aplikasi Asesmen/Ujian (cbtwima) di hosting, dengan garis miring di akhir. SESUAIKAN.
+  window.UJIAN_URL = 'https://wima15.github.io/cbtwima/';
 
   document.addEventListener('click', async function (e) {
-    var a = e.target && e.target.closest ? e.target.closest('a[data-sso="rpp"]') : null;
+    var a = e.target && e.target.closest ? e.target.closest('a[data-sso="rpp"], a[data-sso="ujian"]') : null;
     if (!a) return;
+    var tujuan = a.getAttribute('data-sso') === 'ujian' ? window.UJIAN_URL : window.RPP_URL;
+    var nama = a.getAttribute('data-sso') === 'ujian' ? 'Asesmen' : 'RPP Maker';
     e.preventDefault();
     try {
       var ses = await supabaseClient.auth.getSession();   // token otomatis diperbarui bila hampir habis
@@ -27,9 +31,9 @@
       if (!tk) throw new Error('no session');
       // 'from' = alamat portal PDP ini, dipakai RPP Maker untuk tombol kembali
       var dari = location.origin + location.pathname.replace(/[^/]*$/, '') + 'portal.html';
-      location.href = window.RPP_URL + '#sso=' + encodeURIComponent(tk) + '&from=' + encodeURIComponent(dari);
+      location.href = tujuan + '#sso=' + encodeURIComponent(tk) + '&from=' + encodeURIComponent(dari);
     } catch (err) {
-      alert('Sesi PDP sudah berakhir. Silakan masuk lagi ke PDP, lalu buka RPP Maker.');
+      alert('Sesi PDP sudah berakhir. Silakan masuk lagi ke PDP, lalu buka ' + nama + '.');
     }
   });
 })();
