@@ -24,7 +24,7 @@
 <script src="pwa-offline.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js?v=3"></script>
-<script src="akses-guard.js?v=6"></script>
+<script src="akses-guard.js?v=7"></script>
 <script src="rpp-launcher.js"></script>
 <script src="pengingat-kepsek.js?v=4"></script>
 <script src="pengumuman-kepsek.js?v=2"></script>
@@ -160,6 +160,13 @@
   .pt-mod__t i, .pt-mod__t svg { width: 14px; height: 14px; color: var(--ink-faint); opacity: 0; transform: translateX(-4px); transition: all .15s; }
   .pt-mod:hover .pt-mod__t i, .pt-mod:hover .pt-mod__t svg { opacity: 1; transform: none; color: var(--primary); }
   .pt-mod__d { font-size: 12.5px; color: var(--ink-soft); line-height: 1.5; margin-top: 3px; }
+  /* Kartu bergambar (GuruMalasMasakini) — tampil beda dari kartu ikon biasa */
+  .pt-mod--img { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; background: #fffbeb; border: 2px solid #fbbf24; position: relative; }
+  .pt-mod--img:hover { border-color: #f59e0b; box-shadow: 0 10px 24px -10px rgba(245,158,11,.55); }
+  .pt-mod__img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #fff; border-bottom: 2px dashed #fcd34d; }
+  .pt-mod__body { padding: 10px 14px 13px; }
+  .pt-mod--img .pt-mod__t { color: #78350f; }
+  .pt-mod__badge { position: absolute; top: 8px; right: 8px; background: #f59e0b; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 3px 8px; border-radius: 999px; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
 
   .pt-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
   .pt-tt { grid-column: 1 / -1; }
@@ -217,6 +224,9 @@
     .pt-mod__d, .pt-mod__t i, .pt-mod__t svg { display: none; }
     .pt-mod__t { font-size: 12px; justify-content: center; line-height: 1.25; }
     .pt-mod__ic { width: 48px; height: 48px; }
+    .pt-mod--img { padding: 0; gap: 0; align-items: stretch; }
+    .pt-mod--img .pt-mod__body { padding: 6px 4px 9px; }
+    .pt-mod__badge { top: 4px; right: 4px; font-size: 8px; padding: 2px 6px; }
     .pt-bar { grid-template-columns: 64px 1fr 38px; }
   }
   @media (max-width: 380px) { .pt-mods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -388,7 +398,10 @@
       { grup: 'Kepegawaian', href: 'ijin.html', warna: 'c-biru', ikon: 'calendar-off', judul: 'Ijin & Dinas Luar',
         desc: admin ? 'Pantau pengajuan sakit, ijin dan dinas luar guru & staf yang masuk ke Rekap Absen.' : 'Ajukan sakit, ijin atau dinas luar. Otomatis tercatat di Rekap Absen.' },
       admin ? { grup: 'Kepegawaian', href: 'predikat-guru.html', warna: 'c-ungu', ikon: 'award', judul: 'Predikat Guru & Staf',
-        desc: 'Lihat predikat kedisiplinan (finger & online) dan nilai penilaian rekan semua guru & staf, serta atur mana yang tampil di kartu guru.' } : null
+        desc: 'Lihat predikat kedisiplinan (finger & online) dan nilai penilaian rekan semua guru & staf, serta atur mana yang tampil di kartu guru.' } : null,
+      { grup: 'Lainnya', href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, warna: 'c-oranye', ikon: 'sofa', judul: 'GuruMalasMasakini',
+        gambar: 'assets/gurumalas.webp', badge: 'BARU',
+        desc: 'Aplikasi GuruMalasMasakini. Terbuka di tab baru.' }
     ].filter(Boolean).concat(!admin ? [
       { grup: 'Bantuan', href: 'panduan-pdp.html', warna: 'c-abu', ikon: 'book-open', judul: 'Panduan PDP',
         desc: 'Petunjuk penggunaan PDP untuk guru dan staf (PDF).' }
@@ -427,6 +440,12 @@
         return '<a class="pt-mod" href="#" data-kunci="' + esc(m.kunci) + '" style="opacity:.6;cursor:not-allowed;">' +
           '<div class="pt-mod__ic c-abu"><i data-lucide="lock"></i></div>' +
           '<div><div class="pt-mod__t">' + esc(m.judul) + ' (dikunci)</div><div class="pt-mod__d">' + esc(m.kunci) + '</div></div></a>';
+      }
+      if (m.gambar) {
+        return '<a class="pt-mod pt-mod--img" href="' + m.href + '"' + (m.luar ? ' target="_blank" rel="noopener"' : '') + '>' +
+          (m.badge ? '<span class="pt-mod__badge">' + esc(m.badge) + '</span>' : '') +
+          '<img class="pt-mod__img" src="' + esc(m.gambar) + '" alt="' + esc(m.judul) + '" loading="lazy">' +
+          '<div class="pt-mod__body"><div class="pt-mod__t">' + esc(m.judul) + '<i data-lucide="arrow-right"></i></div><div class="pt-mod__d">' + esc(m.desc) + '</div></div></a>';
       }
       return '<a class="pt-mod" href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar || m.chrome ? ' target="_blank" rel="noopener"' : '') + (m.chrome ? ' data-chrome="1"' : '') + '>' +
         '<div class="pt-mod__ic ' + m.warna + '"><i data-lucide="' + m.ikon + '"></i></div>' +
@@ -812,7 +831,7 @@
       } catch (x) { /* foto bersifat tambahan; abaikan galat */ }
     })();
 
-    var mods = staf ? daftarModul(false, false).filter(function (m) { return m.href === 'kinerja.html' || m.href === 'penilaian-rekan.html' || m.href === 'ijin.html' || m.href === 'presensi.html' || m.judul === 'Asesmen' || m.judul === 'Panduan PDP'; }).map(function (m) {
+    var mods = staf ? daftarModul(false, false).filter(function (m) { return m.href === 'kinerja.html' || m.href === 'penilaian-rekan.html' || m.href === 'ijin.html' || m.href === 'presensi.html' || m.judul === 'Asesmen' || m.judul === 'GuruMalasMasakini' || m.judul === 'Panduan PDP'; }).map(function (m) {
       return m.href === 'kinerja.html' ? Object.assign({}, m, { desc: 'Tulis sendiri aspek bukti dukung kinerjamu, isi link dan keterangan, lalu ajukan ke Kepala Sekolah.' }) : m;
     }) : daftarModul(admin, kepsek, pengawas);
     // Aplikasi yang dikunci developer: tetap tampil, tetapi bergembok dan tidak bisa dibuka.

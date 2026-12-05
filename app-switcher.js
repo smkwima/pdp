@@ -34,14 +34,16 @@
     { href: 'pelanggaran.html',     judul: 'Catatan Pelanggaran', ikon: 'shield-alert',       warna: 'merah',  desc: 'Pembinaan kedisiplinan siswa' },
     { href: 'presensi.html', judul: 'Presensi',          ikon: 'map-pin',            warna: 'hijau',  desc: 'Presensi datang & pulang (selfie + lokasi)' },
     { href: 'presensi-siswa.html',  judul: 'Presensi Siswa',      ikon: 'user-check',         warna: 'hijau',  desc: 'Presensi siswa semua kelas & rekap PDF' },
-    { href: 'ijin.html',            judul: 'Ijin & Dinas Luar',   ikon: 'calendar-off',       warna: 'biru',   desc: 'Ajukan sakit, ijin & dinas luar ke Rekap Absen' }
+    { href: 'ijin.html',            judul: 'Ijin & Dinas Luar',   ikon: 'calendar-off',       warna: 'biru',   desc: 'Ajukan sakit, ijin & dinas luar ke Rekap Absen' },
+    { href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, judul: 'GuruMalasMasakini', ikon: 'sofa', warna: 'oranye', desc: 'Aplikasi GuruMalasMasakini (tab baru)' }
   ];
   var APP_STAF = [
     { href: '#', sso: 'ujian', judul: 'Asesmen', ikon: 'monitor-check', warna: 'biru', desc: 'Ujian online: masuk sebagai guru/staf, panitia, atau admin' },
     { href: 'kinerja.html',         judul: 'Kinerja Saya',        ikon: 'award',              warna: 'oranye', desc: 'Tulis & ajukan bukti kinerja ke Kepala Sekolah' },
     { href: 'penilaian-rekan.html', judul: 'Penilaian Rekan',     ikon: 'users',              warna: 'ungu',   desc: 'Nilai rekan secara anonim' },
     { href: 'presensi.html', judul: 'Presensi',          ikon: 'map-pin',            warna: 'hijau',  desc: 'Presensi datang & pulang (selfie + lokasi)' },
-    { href: 'ijin.html',            judul: 'Ijin & Dinas Luar',   ikon: 'calendar-off',       warna: 'biru',   desc: 'Ajukan sakit, ijin & dinas luar ke Rekap Absen' }
+    { href: 'ijin.html',            judul: 'Ijin & Dinas Luar',   ikon: 'calendar-off',       warna: 'biru',   desc: 'Ajukan sakit, ijin & dinas luar ke Rekap Absen' },
+    { href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, judul: 'GuruMalasMasakini', ikon: 'sofa', warna: 'oranye', desc: 'Aplikasi GuruMalasMasakini (tab baru)' }
   ];
   var APP_ADMIN = [
     { href: 'portal.html',            judul: 'Menu Utama',          ikon: 'layout-grid',        warna: 'teal',   desc: 'Beranda semua aplikasi' },
@@ -61,6 +63,7 @@
     { href: 'presensi-siswa.html',    judul: 'Presensi Siswa',      ikon: 'user-check',         warna: 'hijau',  desc: 'Presensi siswa semua kelas, rekap & sinkron e-Rapor' },
     { href: 'ijin.html',              judul: 'Ijin & Dinas Luar',   ikon: 'calendar-off',       warna: 'biru',   desc: 'Pantau pengajuan sakit, ijin & dinas luar' },
     { href: 'https://wima15.github.io/rekap-presensi/', luar: true,  judul: 'Rekap Absen Fingerprint', ikon: 'fingerprint',      warna: 'hijau',  desc: 'Rekap kehadiran guru & staf (tab baru)' },
+    { href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, judul: 'GuruMalasMasakini', ikon: 'sofa', warna: 'oranye', desc: 'Aplikasi GuruMalasMasakini (tab baru)' },
     { href: 'pengaturan-admin.html',  judul: 'Pengaturan Sekolah',  ikon: 'settings',           warna: 'abu',    desc: 'Profil, tahun ajaran, kelulusan' }
   ];
 
@@ -131,7 +134,7 @@
     wrap.className = 'as-wrap';
     var items = daftar.map(function (a) {
       var aktif = a.href.toLowerCase() === kini;
-      return '<a class="as-item' + (aktif ? ' is-aktif' : '') + '" href="' + esc(a.href) + '"' + (a.sso ? ' data-sso="' + (a.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (a.luar || a.chrome ? ' target="_blank" rel="noopener"' : '') + (a.chrome ? ' data-chrome="1"' : '') + (aktif ? ' aria-current="page"' : '') + '>' +
+      return '<a class="as-item' + (aktif ? ' is-aktif' : '') + (a.kunciPesan ? ' is-kunci' : '') + '" href="' + esc(a.href) + '"' + (a.kunciPesan ? ' data-as-kunci="' + esc(a.kunciPesan) + '" style="opacity:.55;"' : '') + (a.sso ? ' data-sso="' + (a.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (a.luar || a.chrome ? ' target="_blank" rel="noopener"' : '') + (a.chrome ? ' data-chrome="1"' : '') + (aktif ? ' aria-current="page"' : '') + '>' +
         '<span class="as-ic as-ic--' + a.warna + '"><i data-lucide="' + a.ikon + '"></i></span>' +
         '<span style="min-width:0;"><span class="as-t">' + esc(a.judul) + (aktif ? '<span class="as-now">Dibuka</span>' : '') + '</span>' +
         '<span class="as-d" style="display:block;">' + esc(a.desc) + '</span></span></a>';
@@ -181,12 +184,28 @@
     var role = await tentukanRole();
     var akses = null; // aplikasi yang disembunyikan developer dibuang dari menu (developer tetap melihat semuanya)
     try { akses = window.AksesAplikasi ? await AksesAplikasi.muat() : null; } catch (e) { /* tampilkan semua */ }
-    function saring(l) { return akses ? AksesAplikasi.saring(l, akses) : l; }
+    function saring(l) {
+      if (!akses) return l;
+      // Aplikasi luar (tab baru) yang dikunci developer: tetap tampil, tetapi tidak bisa dibuka (kecuali developer).
+      return AksesAplikasi.saring(l, akses).map(function (it) {
+        if (!it.luar || akses.peran === 'developer') return it;
+        var info = akses.kunci[AksesAplikasi.kodeDariHref(it.href, it.judul)];
+        return info ? Object.assign({}, it, { kunciPesan: info.keterangan || 'Aplikasi ini sedang dikunci.' }) : it;
+      });
+    }
     if (role === 'admin') bangun(saring(APP_ADMIN));
     else if (role === 'guru') bangun(saring(APP_GURU));
     else if (role === 'staf') bangun(saring(APP_STAF));
     // 'kepsek' / siswa / belum login: biarkan seperti semula.
   }
+
+  // Tautan luar yang dikunci developer: tampilkan pesan, jangan dibuka.
+  document.addEventListener('click', function (e) {
+    var k = e.target && e.target.closest ? e.target.closest('a[data-as-kunci]') : null;
+    if (!k) return;
+    e.preventDefault(); e.stopPropagation();
+    alert('Aplikasi dikunci.\n' + k.getAttribute('data-as-kunci'));
+  }, true);
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mulai);
   else mulai();
