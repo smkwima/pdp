@@ -161,11 +161,18 @@
   .pt-mod:hover .pt-mod__t i, .pt-mod:hover .pt-mod__t svg { opacity: 1; transform: none; color: var(--primary); }
   .pt-mod__d { font-size: 12.5px; color: var(--ink-soft); line-height: 1.5; margin-top: 3px; }
   /* Kartu bergambar (GuruMalasMasakini) — tampil beda dari kartu ikon biasa */
-  .pt-mod--img { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; background: #fffbeb; border: 2px solid #fbbf24; position: relative; }
-  .pt-mod--img:hover { border-color: #f59e0b; box-shadow: 0 10px 24px -10px rgba(245,158,11,.55); }
-  .pt-mod__img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #fff; border-bottom: 2px dashed #fcd34d; }
+  /* Pilihan tampilan kartu: Ikon / Anime (disimpan per akun di database) */
+  .tm-sw { order: 2; display: inline-flex; padding: 3px; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; font-family: var(--font-body, inherit); }
+  .tm-sw button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--ink-soft); font: 700 12px/1 inherit; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+  .tm-sw button i, .tm-sw button svg { width: 13px; height: 13px; }
+  .tm-sw button[aria-pressed="true"] { background: var(--primary, #0d9488); color: #fff; }
+  .pt-mod--img { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; position: relative; }
+  .pt-mod--baru { background: #fffbeb; border: 2px solid #fbbf24; }
+  .pt-mod--baru:hover { border-color: #f59e0b; box-shadow: 0 10px 24px -10px rgba(245,158,11,.55); }
+  .pt-mod__img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #fff; border-bottom: 1px solid var(--border); }
+  .pt-mod--baru .pt-mod__img { border-bottom: 2px dashed #fcd34d; }
   .pt-mod__body { padding: 10px 14px 13px; }
-  .pt-mod--img .pt-mod__t { color: #78350f; }
+  .pt-mod--baru .pt-mod__t { color: #78350f; }
   .pt-mod__badge { position: absolute; top: 8px; right: 8px; background: #f59e0b; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 3px 8px; border-radius: 999px; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
 
   .pt-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
@@ -296,7 +303,12 @@
       <div class="pt-sec" id="secDk" style="display:none;">Pantauan Progres Guru</div>
       <div id="dkWadah"></div>
 
-      <div class="pt-sec">Modul Aplikasi</div>
+      <div class="pt-sec"><span>Modul Aplikasi</span>
+        <div class="tm-sw" id="tmSw" role="group" aria-label="Tampilan kartu aplikasi">
+          <button type="button" data-tm="ikon" aria-pressed="false"><i data-lucide="layout-grid"></i>Ikon</button>
+          <button type="button" data-tm="anime" aria-pressed="true"><i data-lucide="sparkles"></i>Anime</button>
+        </div>
+      </div>
       <div class="pt-mods" id="grid"></div>
 
       <div class="pt-sec" id="secInfo" style="display:none;">Ringkasan</div>
@@ -434,23 +446,75 @@
     document.getElementById('sideNav').outerHTML = '<div id="sideNav">' + h + '</div>';
   }
 
+  // Gambar kartu per aplikasi (400x267, WebP). Judul tanpa gambar memakai kartu ikon biasa.
+  var GAMBAR_KARTU = {
+    'E-Rapor': 'assets/kartu/e-rapor.webp',
+    'Buku Induk': 'assets/kartu/buku-induk.webp',
+    'Nilai PKL': 'assets/kartu/nilai-pkl.webp',
+    'RPP Maker': 'assets/kartu/rpp-maker.webp',
+    'Supervisi': 'assets/kartu/supervisi.webp',
+    'Catatan Pelanggaran': 'assets/kartu/catatan-pelanggaran.webp',
+    'Presensi': 'assets/kartu/presensi.webp',
+    'Ijin & Dinas Luar': 'assets/kartu/ijin-dinas-luar.webp',
+    'Asesmen': 'assets/kartu/asesmen.webp',
+    'Panduan PDP': 'assets/kartu/panduan-pdp.webp'
+  };
+  var modeKartu = 'anime', modsKini = null; // 'anime' | 'ikon'
+
   function renderModul(mods) {
+    modsKini = mods;
     document.getElementById('grid').innerHTML = mods.map(function (m) {
       if (m.kunci) {
         return '<a class="pt-mod" href="#" data-kunci="' + esc(m.kunci) + '" style="opacity:.6;cursor:not-allowed;">' +
           '<div class="pt-mod__ic c-abu"><i data-lucide="lock"></i></div>' +
           '<div><div class="pt-mod__t">' + esc(m.judul) + ' (dikunci)</div><div class="pt-mod__d">' + esc(m.kunci) + '</div></div></a>';
       }
-      if (m.gambar) {
-        return '<a class="pt-mod pt-mod--img" href="' + m.href + '"' + (m.luar ? ' target="_blank" rel="noopener"' : '') + '>' +
+      var gb = m.gambar || (modeKartu === 'anime' ? GAMBAR_KARTU[m.judul] : null); // kartu GuruMalasMasakini selalu bergambar
+      if (gb) {
+        return '<a class="pt-mod pt-mod--img' + (m.badge ? ' pt-mod--baru' : '') + '" href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar || m.chrome ? ' target="_blank" rel="noopener"' : '') + (m.chrome ? ' data-chrome="1"' : '') + '>' +
           (m.badge ? '<span class="pt-mod__badge">' + esc(m.badge) + '</span>' : '') +
-          '<img class="pt-mod__img" src="' + esc(m.gambar) + '" alt="' + esc(m.judul) + '" loading="lazy">' +
+          '<img class="pt-mod__img" src="' + esc(gb) + '" alt="' + esc(m.judul) + '" loading="lazy">' +
           '<div class="pt-mod__body"><div class="pt-mod__t">' + esc(m.judul) + '<i data-lucide="arrow-right"></i></div><div class="pt-mod__d">' + esc(m.desc) + '</div></div></a>';
       }
       return '<a class="pt-mod" href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar || m.chrome ? ' target="_blank" rel="noopener"' : '') + (m.chrome ? ' data-chrome="1"' : '') + '>' +
         '<div class="pt-mod__ic ' + m.warna + '"><i data-lucide="' + m.ikon + '"></i></div>' +
         '<div><div class="pt-mod__t">' + esc(m.judul) + '<i data-lucide="arrow-right"></i></div><div class="pt-mod__d">' + esc(m.desc) + '</div></div></a>';
     }).join('');
+  }
+
+
+  // ---------- Pilihan tampilan kartu (Ikon / Anime), disimpan di tabel preferensi_tampilan ----------
+  function tandaiSwitch() {
+    document.querySelectorAll('#tmSw button').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-tm') === modeKartu ? 'true' : 'false'); });
+  }
+  function setModeKartu(mode) {
+    modeKartu = mode;
+    tandaiSwitch();
+    if (modsKini) { renderModul(modsKini); if (window.lucide) lucide.createIcons(); }
+  }
+  async function initTampilan(uid) {
+    tandaiSwitch();
+    var kunciLs = 'pdp_tampilan_' + uid;
+    document.querySelectorAll('#tmSw button').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        var mode = b.getAttribute('data-tm');
+        if (mode === modeKartu) return;
+        setModeKartu(mode);
+        try { localStorage.setItem(kunciLs, mode); } catch (e) { /* abaikan */ }
+        try {
+          var r = await supabaseClient.from('preferensi_tampilan').upsert({ user_id: uid, tampilan: mode, diubah_pada: new Date().toISOString() }, { onConflict: 'user_id' });
+          if (r.error) console.warn('Tampilan belum tersimpan di database (jalankan migrasi_tampilan_menu.sql):', r.error.message);
+        } catch (e) { /* tetap tersimpan di perangkat ini */ }
+      });
+    });
+    try {
+      var d = await supabaseClient.from('preferensi_tampilan').select('tampilan').eq('user_id', uid).maybeSingle();
+      var t = d && !d.error && d.data && d.data.tampilan;
+      if ((t === 'ikon' || t === 'anime') && t !== modeKartu) {
+        setModeKartu(t);
+        try { localStorage.setItem(kunciLs, t); } catch (e) { /* abaikan */ }
+      }
+    } catch (e) { /* tabel belum ada: pakai pilihan perangkat */ }
   }
 
   function kartuStat(ikon, warna, id, label, teks) {
@@ -843,8 +907,10 @@
         if (info) m.kunci = info.keterangan || 'Aplikasi ini sedang dikunci.';
       });
     } catch (e) { /* tidak mengunci apa pun bila gagal */ }
+    try { var cm = localStorage.getItem('pdp_tampilan_' + user.id); if (cm === 'ikon' || cm === 'anime') modeKartu = cm; } catch (e) { /* abaikan */ }
     renderSidebar(mods);
     renderModul(mods);
+    initTampilan(user.id);
     if (window.lucide) lucide.createIcons();
 
     var ta = (await supabaseClient.from('tahun_ajaran').select('id, nama, semester').eq('is_aktif', true).maybeSingle()).data;
