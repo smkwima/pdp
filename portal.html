@@ -90,6 +90,13 @@
   .pt-foto__edit { position: absolute; right: 2px; bottom: 2px; width: 32px; height: 32px; border-radius: 50%; background: #fff; color: #1d4ed8; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 10px rgba(15,23,42,.35); }
   .pt-foto__edit svg, .pt-foto__edit i { width: 16px; height: 16px; }
   .pt-hero__teks { flex: 1; min-width: 0; }
+  /* Gambar banner mode Anime: hanya desktop (>=900px) & hanya saat mode Anime — HP tidak mengunduhnya */
+  .pt-hero__anime { display: none; }
+  @media (min-width: 900px) {
+    .pt-hero--anime { min-height: 176px; padding-right: 330px; }
+    .pt-hero--anime .pt-hero__anime { display: block; position: absolute; z-index: 1; right: 14px; top: 8px; bottom: 0; width: 310px; pointer-events: none; background: url(assets/banner-anime.webp) right bottom / contain no-repeat; filter: drop-shadow(0 6px 10px rgba(15,23,42,.35)); }
+    .pt-hero--anime .pt-hero__disp, .pt-hero--anime .pt-hero__ta { max-width: calc(100% - 4px); }
+  }
   .pt-hero__date { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #bfdbfe; }
   .pt-hero__hello { font-family: var(--font-display); font-size: 27px; font-weight: 800; letter-spacing: -.02em; margin: 4px 0 4px; }
   .pt-hero__sub { font-size: 13.5px; color: #dbeafe; margin: 0; }
@@ -166,13 +173,12 @@
   .tm-sw button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--ink-soft); font: 700 12px/1 inherit; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
   .tm-sw button i, .tm-sw button svg { width: 13px; height: 13px; }
   .tm-sw button[aria-pressed="true"] { background: var(--primary, #0d9488); color: #fff; }
-  .pt-mod--img { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; position: relative; }
-  .pt-mod--baru { background: #fffbeb; border: 2px solid #fbbf24; }
-  .pt-mod--baru:hover { border-color: #f59e0b; box-shadow: 0 10px 24px -10px rgba(245,158,11,.55); }
-  .pt-mod__img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #fff; border-bottom: 1px solid var(--border); }
-  .pt-mod--baru .pt-mod__img { border-bottom: 2px dashed #fcd34d; }
+  .pt-mod--img { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; position: relative; background: #fffbeb; border: 2px solid #fbbf24; }
+  .pt-mod--img:hover { border-color: #f59e0b; box-shadow: 0 10px 24px -10px rgba(245,158,11,.55); }
+  .pt-mod__img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #fff; border-bottom: 2px dashed #fcd34d; }
   .pt-mod__body { padding: 10px 14px 13px; }
-  .pt-mod--baru .pt-mod__t { color: #78350f; }
+  .pt-mod--img .pt-mod__t { color: #78350f; }
+
   .pt-mod__badge { position: absolute; top: 8px; right: 8px; background: #f59e0b; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 3px 8px; border-radius: 999px; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
 
   .pt-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
@@ -276,6 +282,7 @@
     <main class="pt-content">
       <section class="pt-hero">
         <span class="pt-hero__motif" aria-hidden="true"></span>
+        <span class="pt-hero__anime" aria-hidden="true"></span>
         <button type="button" class="pt-foto" id="ptFotoBtn" title="Edit profil" aria-label="Edit foto & data profil" data-profil-saya="1" style="display:none;">
           <span class="fp-av" id="ptFoto" aria-hidden="true"></span>
           <span class="pt-foto__edit" aria-hidden="true"><i data-lucide="camera"></i></span>
@@ -411,7 +418,7 @@
         desc: admin ? 'Pantau pengajuan sakit, ijin dan dinas luar guru & staf yang masuk ke Rekap Absen.' : 'Ajukan sakit, ijin atau dinas luar. Otomatis tercatat di Rekap Absen.' },
       admin ? { grup: 'Kepegawaian', href: 'predikat-guru.html', warna: 'c-ungu', ikon: 'award', judul: 'Predikat Guru & Staf',
         desc: 'Lihat predikat kedisiplinan (finger & online) dan nilai penilaian rekan semua guru & staf, serta atur mana yang tampil di kartu guru.' } : null,
-      { grup: 'Lainnya', href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, warna: 'c-oranye', ikon: 'sofa', judul: 'GuruMalasMasakini',
+      { grup: 'Lainnya', href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, warna: 'c-oranye', ikon: 'file-spreadsheet', judul: 'GuruMalasMasakini',
         gambar: 'assets/gurumalas.webp', badge: 'BARU',
         desc: 'Aplikasi GuruMalasMasakini. Terbuka di tab baru.' }
     ].filter(Boolean).concat(!admin ? [
@@ -457,6 +464,11 @@
     'Presensi': 'assets/kartu/presensi.webp',
     'Ijin & Dinas Luar': 'assets/kartu/ijin-dinas-luar.webp',
     'Asesmen': 'assets/kartu/asesmen.webp',
+    'Guru & Penugasan': 'assets/kartu/guru-penugasan.webp',
+    'Pengaduan Siswa': 'assets/kartu/pengaduan-siswa.webp',
+    'Pengaturan Sekolah': 'assets/kartu/pengaturan-sekolah.webp',
+    'Predikat Guru & Staf': 'assets/kartu/predikat-guru.webp',
+    'Rekap Absen Fingerprint': 'assets/kartu/rekap-fingerprint.webp',
     'Panduan PDP': 'assets/kartu/panduan-pdp.webp'
   };
   var modeKartu = 'anime', modsKini = null; // 'anime' | 'ikon'
@@ -469,9 +481,9 @@
           '<div class="pt-mod__ic c-abu"><i data-lucide="lock"></i></div>' +
           '<div><div class="pt-mod__t">' + esc(m.judul) + ' (dikunci)</div><div class="pt-mod__d">' + esc(m.kunci) + '</div></div></a>';
       }
-      var gb = m.gambar || (modeKartu === 'anime' ? GAMBAR_KARTU[m.judul] : null); // kartu GuruMalasMasakini selalu bergambar
+      var gb = modeKartu === 'anime' ? (m.gambar || GAMBAR_KARTU[m.judul]) : null; // mode Ikon: semua kartu (termasuk GuruMalasMasakini) memakai ikon biasa
       if (gb) {
-        return '<a class="pt-mod pt-mod--img' + (m.badge ? ' pt-mod--baru' : '') + '" href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar || m.chrome ? ' target="_blank" rel="noopener"' : '') + (m.chrome ? ' data-chrome="1"' : '') + '>' +
+        return '<a class="pt-mod pt-mod--img" href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar || m.chrome ? ' target="_blank" rel="noopener"' : '') + (m.chrome ? ' data-chrome="1"' : '') + '>' +
           (m.badge ? '<span class="pt-mod__badge">' + esc(m.badge) + '</span>' : '') +
           '<img class="pt-mod__img" src="' + esc(gb) + '" alt="' + esc(m.judul) + '" loading="lazy">' +
           '<div class="pt-mod__body"><div class="pt-mod__t">' + esc(m.judul) + '<i data-lucide="arrow-right"></i></div><div class="pt-mod__d">' + esc(m.desc) + '</div></div></a>';
@@ -485,6 +497,7 @@
 
   // ---------- Pilihan tampilan kartu (Ikon / Anime), disimpan di tabel preferensi_tampilan ----------
   function tandaiSwitch() {
+    var hero = document.querySelector('.pt-hero'); if (hero) hero.classList.toggle('pt-hero--anime', modeKartu === 'anime');
     document.querySelectorAll('#tmSw button').forEach(function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-tm') === modeKartu ? 'true' : 'false'); });
   }
   function setModeKartu(mode) {

@@ -35,7 +35,7 @@
     { href: 'presensi.html', judul: 'Presensi',          ikon: 'map-pin',            warna: 'hijau',  desc: 'Presensi datang & pulang (selfie + lokasi)' },
     { href: 'presensi-siswa.html',  judul: 'Presensi Siswa',      ikon: 'user-check',         warna: 'hijau',  desc: 'Presensi siswa semua kelas & rekap PDF' },
     { href: 'ijin.html',            judul: 'Ijin & Dinas Luar',   ikon: 'calendar-off',       warna: 'biru',   desc: 'Ajukan sakit, ijin & dinas luar ke Rekap Absen' },
-    { href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, judul: 'GuruMalasMasakini', ikon: 'sofa', warna: 'oranye', desc: 'Aplikasi GuruMalasMasakini (tab baru)' }
+    { href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, judul: 'GuruMalasMasakini', ikon: 'file-spreadsheet', warna: 'oranye', desc: 'Aplikasi GuruMalasMasakini (tab baru)' }
   ];
   var APP_STAF = [
     { href: '#', sso: 'ujian', judul: 'Asesmen', ikon: 'monitor-check', warna: 'biru', desc: 'Ujian online: masuk sebagai guru/staf, panitia, atau admin' },
@@ -43,7 +43,7 @@
     { href: 'penilaian-rekan.html', judul: 'Penilaian Rekan',     ikon: 'users',              warna: 'ungu',   desc: 'Nilai rekan secara anonim' },
     { href: 'presensi.html', judul: 'Presensi',          ikon: 'map-pin',            warna: 'hijau',  desc: 'Presensi datang & pulang (selfie + lokasi)' },
     { href: 'ijin.html',            judul: 'Ijin & Dinas Luar',   ikon: 'calendar-off',       warna: 'biru',   desc: 'Ajukan sakit, ijin & dinas luar ke Rekap Absen' },
-    { href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, judul: 'GuruMalasMasakini', ikon: 'sofa', warna: 'oranye', desc: 'Aplikasi GuruMalasMasakini (tab baru)' }
+    { href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, judul: 'GuruMalasMasakini', ikon: 'file-spreadsheet', warna: 'oranye', desc: 'Aplikasi GuruMalasMasakini (tab baru)' }
   ];
   var APP_ADMIN = [
     { href: 'portal.html',            judul: 'Menu Utama',          ikon: 'layout-grid',        warna: 'teal',   desc: 'Beranda semua aplikasi' },
@@ -63,7 +63,7 @@
     { href: 'presensi-siswa.html',    judul: 'Presensi Siswa',      ikon: 'user-check',         warna: 'hijau',  desc: 'Presensi siswa semua kelas, rekap & sinkron e-Rapor' },
     { href: 'ijin.html',              judul: 'Ijin & Dinas Luar',   ikon: 'calendar-off',       warna: 'biru',   desc: 'Pantau pengajuan sakit, ijin & dinas luar' },
     { href: 'https://wima15.github.io/rekap-presensi/', luar: true,  judul: 'Rekap Absen Fingerprint', ikon: 'fingerprint',      warna: 'hijau',  desc: 'Rekap kehadiran guru & staf (tab baru)' },
-    { href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, judul: 'GuruMalasMasakini', ikon: 'sofa', warna: 'oranye', desc: 'Aplikasi GuruMalasMasakini (tab baru)' },
+    { href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, judul: 'GuruMalasMasakini', ikon: 'file-spreadsheet', warna: 'oranye', desc: 'Aplikasi GuruMalasMasakini (tab baru)' },
     { href: 'pengaturan-admin.html',  judul: 'Pengaturan Sekolah',  ikon: 'settings',           warna: 'abu',    desc: 'Profil, tahun ajaran, kelulusan' }
   ];
 
