@@ -25,7 +25,7 @@
 <script src="supabase-client.js?v=3"></script>
 <script src="akses-guard.js?v=5"></script>
 <script src="mobile.js?v=2" defer></script>
-<script src="bottomnav.js?v=19" defer></script>
+<script src="bottomnav.js?v=21" defer></script>
 <style>
   .pg-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; margin-bottom: 16px; }
   .pg-panel h3 { margin: 0 0 4px; font-family: var(--font-display); font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
@@ -90,6 +90,7 @@
 
 <script>
   var content = document.getElementById('content');
+  var bacaSaja = false; // Kepala Sekolah: hanya melihat, pengaturan kartu tetap milik admin
   var API_ONLINE = 'https://nrwexyezcbmsokelgkmp.supabase.co/functions/v1/presensi-api';
   var PRED = { 'Sangat Baik': 'sangat-baik', 'Baik': 'baik', 'Cukup': 'cukup', 'Kurang': 'kurang' };
   var URUT_PRED = { 'Sangat Baik': 0, 'Baik': 1, 'Cukup': 2, 'Kurang': 3 };
@@ -191,6 +192,7 @@
     } catch (e) { pengaturanGalat = 'Pengaturan belum bisa dibaca (sudah menjalankan migrasi_kartu_predikat.sql di Supabase SQL Editor?). ' + (e && e.message ? e.message : ''); }
   }
   async function simpanPengaturan() {
+    if (bacaSaja) return;
     var st = document.getElementById('pgSt'), btn = document.getElementById('pgSimpan');
     var nilai = {
       tampil_finger: document.getElementById('pgF').checked,
@@ -260,6 +262,10 @@
       '<div id="pgTabel"></div>';
     isiTabel();
     document.getElementById('pgSimpan').addEventListener('click', simpanPengaturan);
+    if (bacaSaja) { // lihat saja: centang dikunci dan tombol simpan disembunyikan
+      document.querySelectorAll('.pg-sw input').forEach(function (c) { c.disabled = true; });
+      var act = document.querySelector('.pg-act'); if (act) act.style.display = 'none';
+    }
     var r = document.getElementById('pgRekap');
     if (r) r.addEventListener('change', async function () { content.innerHTML = '<div class="panel-note">Memuat…</div>'; await muatFinger(r.value); judulMeta(); tampil(); });
     var b = document.getElementById('pgBulan');
@@ -315,7 +321,9 @@
     var s = (await supabaseClient.auth.getSession()).data.session;
     if (!s) { location.href = 'index.html'; return; }
     var p = await supabaseClient.from('profiles').select('nama, role').eq('id', s.user.id).single();
-    if (p.error || !p.data || p.data.role !== 'admin') { location.href = 'portal.html'; return; }
+    if (p.error || !p.data || (p.data.role !== 'admin' && p.data.role !== 'kepsek')) { location.href = 'portal.html'; return; }
+    bacaSaja = p.data.role === 'kepsek';
+    if (bacaSaja) { document.getElementById('roleLabel').textContent = 'Kepala Sekolah'; document.getElementById('userRole').textContent = 'Kepala Sekolah'; }
     document.getElementById('userName').textContent = p.data.nama || s.user.email;
     var pr = await supabaseClient.from('profiles').select('id, nama, role, kode_mesin').in('role', ['guru', 'staf']).order('nama');
     peg = pr.data || [];

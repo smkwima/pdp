@@ -29,7 +29,7 @@
 <script src="pengingat-kepsek.js?v=4"></script>
 <script src="pengumuman-kepsek.js?v=2"></script>
 <script src="dashboard-kepsek.js?v=8"></script>
-<script src="bottomnav.js?v=20" defer></script>
+<script src="bottomnav.js?v=21" defer></script>
 <script src="ijin-notif.js?v=2" defer></script>
 <script src="foto-profil.js?v=4" defer></script>
 <script src="pengingat-guru.js?v=3" defer></script>
@@ -171,14 +171,12 @@
   .tm-sw button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--ink-soft); font: 700 12px/1 inherit; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
   .tm-sw button i, .tm-sw button svg { width: 13px; height: 13px; }
   .tm-sw button[aria-pressed="true"] { background: var(--primary, #0d9488); color: #fff; }
-  /* Kartu bergambar: ukuran kartu sama dengan kartu ikon (tinggi ditentukan teks, bukan gambar).
-     Gambar masuk ke kotak yang mengikuti tinggi kartu dan mengecil (contain), sisi kiri/kanan boleh kosong. */
-  .pt-mod--img { position: relative; overflow: hidden; align-items: stretch; }
+  .pt-mod--img { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; position: relative; }
   .pt-mod--baru { background: #fffbeb; border: 2px solid #fbbf24; }
   .pt-mod--baru:hover { border-color: #f59e0b; box-shadow: 0 10px 24px -10px rgba(245,158,11,.55); }
-  .pt-mod__imgbox { position: relative; flex: 0 0 clamp(72px, 34%, 120px); align-self: stretch; min-height: 56px; }
-  .pt-mod__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; display: block; }
-  .pt-mod__body { flex: 1; min-width: 0; align-self: center; }
+  .pt-mod__img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #fff; border-bottom: 1px solid var(--border); }
+  .pt-mod--baru .pt-mod__img { border-bottom: 2px dashed #fcd34d; }
+  .pt-mod__body { padding: 10px 14px 13px; }
   .pt-mod--baru .pt-mod__t { color: #78350f; }
 
   .pt-mod__badge { position: absolute; top: 8px; right: 8px; background: #f59e0b; color: #fff; font-size: 10px; font-weight: 800; letter-spacing: .04em; padding: 3px 8px; border-radius: 999px; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
@@ -239,9 +237,8 @@
     .pt-mod__d, .pt-mod__t i, .pt-mod__t svg { display: none; }
     .pt-mod__t { font-size: 12px; justify-content: center; line-height: 1.25; }
     .pt-mod__ic { width: 48px; height: 48px; }
-    .pt-mod--img { align-items: center; }
-    .pt-mod__imgbox { flex: 0 0 auto; align-self: stretch; width: 100%; height: 52px; min-height: 0; }
-    .pt-mod__body { flex: 0 0 auto; align-self: auto; }
+    .pt-mod--img { padding: 0; gap: 0; align-items: stretch; }
+    .pt-mod--img .pt-mod__body { padding: 6px 4px 9px; }
     .pt-mod__badge { top: 4px; right: 4px; font-size: 8px; padding: 2px 6px; }
     .pt-bar { grid-template-columns: 64px 1fr 38px; }
   }
@@ -471,6 +468,7 @@
     'Pengaturan Sekolah': 'assets/kartu/pengaturan-sekolah.webp',
     'Predikat Guru & Staf': 'assets/kartu/predikat-guru.webp',
     'Rekap Absen Fingerprint': 'assets/kartu/rekap-fingerprint.webp',
+    'Rekap Kedisiplinan': 'assets/kartu/rekap-fingerprint.webp',
     'Panduan PDP': 'assets/kartu/panduan-pdp.webp'
   };
   var modeKartu = 'anime', modsKini = null; // 'anime' | 'ikon'
@@ -487,7 +485,7 @@
       if (gb) {
         return '<a class="pt-mod pt-mod--img' + (m.badge ? ' pt-mod--baru' : '') + '" href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar || m.chrome ? ' target="_blank" rel="noopener"' : '') + (m.chrome ? ' data-chrome="1"' : '') + '>' +
           (m.badge ? '<span class="pt-mod__badge">' + esc(m.badge) + '</span>' : '') +
-          '<div class="pt-mod__imgbox"><img class="pt-mod__img" src="' + esc(gb) + '" alt="' + esc(m.judul) + '" loading="lazy"></div>' +
+          '<img class="pt-mod__img" src="' + esc(gb) + '" alt="' + esc(m.judul) + '" loading="lazy">' +
           '<div class="pt-mod__body"><div class="pt-mod__t">' + esc(m.judul) + '<i data-lucide="arrow-right"></i></div><div class="pt-mod__d">' + esc(m.desc) + '</div></div></a>';
       }
       return '<a class="pt-mod" href="' + m.href + '"' + (m.sso ? ' data-sso="' + (m.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (m.luar || m.chrome ? ' target="_blank" rel="noopener"' : '') + (m.chrome ? ' data-chrome="1"' : '') + '>' +

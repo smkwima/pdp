@@ -36,7 +36,9 @@
     { grup: 'Pembinaan & Mutu',   href: 'catatan-pengawas.html', ikon: 'notebook-pen',        judul: 'Catatan Pengawas' },
     { grup: 'Pembinaan & Mutu',   href: 'pelanggaran.html',      ikon: 'shield-alert',        judul: 'Catatan Pelanggaran' },
     { grup: 'Pembinaan & Mutu',   href: 'pengaduan.html',        ikon: 'megaphone',           judul: 'Pengaduan Siswa' },
-    { grup: 'Pembinaan & Mutu',   href: 'riwayat-pengingat.html', ikon: 'bell-ring',          judul: 'Riwayat Pengingat' }
+    { grup: 'Pembinaan & Mutu',   href: 'riwayat-pengingat.html', ikon: 'bell-ring',          judul: 'Riwayat Pengingat' },
+    { grup: 'Kepegawaian',        href: 'predikat-guru.html',    ikon: 'award',               judul: 'Predikat Guru & Staf' },
+    { grup: 'Lainnya',            href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, ikon: 'file-spreadsheet', judul: 'GuruMalasMasakini' }
   ];
 
   // Pengawas Sekolah: hanya aplikasi pemantauan mutu (tanpa Buku Induk, Pelanggaran, Pengaduan).
@@ -116,6 +118,7 @@
       }
       var aktif = a.href === berkas;
       h += '<a href="' + a.href + '" class="menu-item' + (aktif ? ' menu-item--active' : '') + '"' +
+        (a.luar ? ' target="_blank" rel="noopener"' : '') +
         (aktif ? ' aria-current="page"' : '') + '>' +
         '<i data-lucide="' + a.ikon + '" class="menu-icon"></i>' +
         '<span class="menu-item__title">' + esc(a.judul) + '</span></a>';

@@ -97,7 +97,8 @@
       { k: 'soalbantu', label: 'Penyusun Soal', judul: 'Alat Bantu Penyusun Soal', href: 'penyusun-soal.html', warna: 'biru', sheetSaja: true, hanyaGuruAdmin: true },
       { k: 'ijin',  label: 'Ijin',        judul: 'Ijin & Dinas Luar',   href: 'ijin.html', warna: 'biru' },
       { k: 'disiplin', label: 'Disiplin', judul: 'Rekap Kedisiplinan', href: 'disiplin.html', warna: 'hijau', sheetSaja: true, hanyaKepsek: true },
-      { k: 'predikat', label: 'Predikat', judul: 'Predikat Guru & Staf', href: 'predikat-guru.html', warna: 'ungu', sheetSaja: true, hanyaAdmin: true },
+      { k: 'predikat', label: 'Predikat', judul: 'Predikat Guru & Staf', href: 'predikat-guru.html', warna: 'ungu', sheetSaja: true, hanyaAdminKepsek: true },
+      { k: 'gurumalas', label: 'GuruMalas', judul: 'GuruMalasMasakini', href: 'https://shohibularham-28.github.io/gurumalas/', luar: true, warna: 'oranye', sheetSaja: true, hanyaKepsek: true },
       { k: 'set',   label: 'Pengaturan',  judul: 'Pengaturan Sekolah',  href: 'pengaturan-admin.html', warna: 'abu', sheetSaja: true, hanyaAdmin: true },
       { k: 'rekap', label: 'Rekap Absen', judul: 'Rekap Absen Fingerprint', href: 'https://wima15.github.io/rekap-presensi/', luar: true, warna: 'hijau', sheetSaja: true, hanyaAdmin: true }
     ];
@@ -109,6 +110,7 @@
       if (it.hanyaGuruAdmin && role !== 'guru' && role !== 'admin') return false;
       if (it.hanyaCatatan && role !== 'kepsek' && role !== 'pengawas') return false;
       if (it.hanyaAdmin && role !== 'admin') return false;
+      if (it.hanyaAdminKepsek && role !== 'admin' && role !== 'kepsek') return false;
       if (it.hanyaKepsek && role !== 'kepsek') return false;
       return !it.hanyaPimpinan || role === 'kepsek' || role === 'admin' || role === 'pengawas';
     });
