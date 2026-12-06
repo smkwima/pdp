@@ -24,7 +24,7 @@
 <script src="pwa-offline.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js?v=3"></script>
-<script src="akses-guard.js?v=5"></script>
+<script src="akses-guard.js?v=8"></script>
 <script src="mobile.js?v=2" defer></script>
 <style>
   .ak-row { display:grid; grid-template-columns: 220px 1fr; gap:14px; align-items:center; padding:14px 16px; background:#fff; border:1px solid #e2e8f0; border-radius:12px; margin-bottom:10px; }
@@ -94,6 +94,18 @@
   .dv-modal__err { color:#b91c1c; font-size:12px; min-height:16px; margin-top:8px; }
   .dv-modal__aksi { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
   .dv-sandi { font:700 16px ui-monospace,monospace; background:#f1f5f9; border:1px dashed #94a3b8; border-radius:8px; padding:10px 12px; margin:8px 0; word-break:break-all; user-select:all; }
+  /* Tampil per role (matriks aplikasi x role) */
+  .rl-wrap { overflow-x:auto; background:#fff; border:1px solid #e2e8f0; border-radius:12px; }
+  .rl-tbl { width:100%; border-collapse:collapse; min-width:620px; }
+  .rl-tbl th, .rl-tbl td { padding:10px 12px; border-bottom:1px solid #eef2f7; text-align:center; font-size:13.5px; }
+  .rl-tbl th:first-child, .rl-tbl td:first-child { text-align:left; }
+  .rl-tbl thead th { background:#f8fafc; font-weight:700; color:#334155; }
+  .rl-tbl tbody tr:last-child td { border-bottom:0; }
+  .rl-tbl .rl-na { color:#cbd5e1; }
+  .rl-tbl .rl-gl { font-size:11.5px; color:#b91c1c; display:block; }
+  .rl-tbl input[type=checkbox] { width:18px; height:18px; cursor:pointer; accent-color:#16a34a; }
+  .rl-tbl tr.rl-hid td:first-child { color:#b45309; }
+  .rl-flash { font-size:12.5px; min-height:18px; margin-top:8px; }
   @media (max-width: 640px) { .ak-row { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -113,6 +125,7 @@
 
     <nav class="menu-list">
       <a href="#kunci" data-tab="kunci" class="menu-item menu-item--active"><i data-lucide="lock-keyhole" class="menu-icon"></i><span class="menu-item__title">Kunci Aplikasi</span></a>
+      <a href="#role" data-tab="role" class="menu-item"><i data-lucide="eye" class="menu-icon"></i><span class="menu-item__title">Tampil per Role</span></a>
       <a href="#pemeliharaan" data-tab="pemeliharaan" class="menu-item"><i data-lucide="wrench" class="menu-icon"></i><span class="menu-item__title">Pemeliharaan &amp; Pengumuman</span></a>
       <a href="#kesehatan" data-tab="kesehatan" class="menu-item"><i data-lucide="activity" class="menu-icon"></i><span class="menu-item__title">Kesehatan Sistem</span></a>
       <a href="#akun" data-tab="akun" class="menu-item"><i data-lucide="users" class="menu-icon"></i><span class="menu-item__title">Manajemen Akun</span></a>
@@ -255,6 +268,91 @@
       } else if (e.target.classList.contains('ak-ket')) {
         await simpan(baris, baris.querySelector('input[type=checkbox]').checked);
       }
+    });
+  }
+
+
+  // ---------- TAB: Tampil per Role ----------
+  var ROLE_LIST = [
+    { k: 'admin', n: 'Admin' }, { k: 'guru', n: 'Guru' }, { k: 'kepsek', n: 'Kepala Sekolah' },
+    { k: 'staf', n: 'Staf' }, { k: 'pengawas', n: 'Pengawas' }
+  ];
+  // Role yang memang memiliki aplikasi itu di portal (sesuai daftarModul di portal.html).
+  // Kode yang tidak tercantum dianggap untuk semua role.
+  var ROLE_ASLI = {
+    bi: ['admin', 'guru', 'kepsek'],
+    rapor: ['admin', 'guru', 'kepsek', 'pengawas'],
+    gp: ['admin', 'kepsek', 'pengawas'],
+    pkl: ['admin', 'guru', 'kepsek', 'pengawas'],
+    presiswa: ['admin', 'guru', 'kepsek'],
+    rpp: ['admin', 'guru'],
+    asesmen: ['admin', 'guru', 'staf'],
+    soalbantu: ['admin', 'guru'],
+    sup: ['admin', 'guru', 'kepsek', 'pengawas'],
+    kin: ['admin', 'guru', 'kepsek', 'staf', 'pengawas'],
+    rekan: ['admin', 'guru', 'kepsek', 'staf'],
+    pel: ['admin', 'guru', 'kepsek'],
+    pgd: ['admin', 'kepsek'],
+    cat: ['kepsek', 'pengawas'],
+    ijin: ['admin', 'guru', 'kepsek', 'staf'],
+    presensi: ['admin', 'guru', 'kepsek', 'staf'],
+    disiplin: ['kepsek'],
+    set: ['admin'],
+    log: ['admin'],
+    gurumalas: ['admin', 'guru', 'kepsek', 'staf']
+  };
+
+  async function renderRole() {
+    var ra = await supabaseClient.from('akses_aplikasi').select('kode, nama, aktif').order('nama');
+    if (ra.error) {
+      content.innerHTML = '<div class="panel-note">Tabel akses_aplikasi belum bisa dibaca. Jalankan migrasi_developer.sql di Supabase terlebih dahulu. (' + esc(ra.error.message) + ')</div>';
+      return;
+    }
+    var rr = await supabaseClient.from('akses_aplikasi_role').select('kode, role, tampil');
+    if (rr.error) {
+      content.innerHTML = '<div class="panel-note">Tabel akses_aplikasi_role belum ada. Jalankan <b>migrasi_akses_role.sql</b> di Supabase SQL Editor, lalu muat ulang halaman ini. (' + esc(rr.error.message) + ')</div>';
+      return;
+    }
+    var tutup = {}; // "kode|role" -> true bila disembunyikan
+    (rr.data || []).forEach(function (b) { if (b.tampil === false) tutup[b.kode + '|' + b.role] = true; });
+
+    var kepala = '<tr><th>Aplikasi</th>' + ROLE_LIST.map(function (r) { return '<th>' + r.n + '</th>'; }).join('') + '</tr>';
+    var baris = ra.data.map(function (a) {
+      var asli = ROLE_ASLI[a.kode] || ROLE_LIST.map(function (r) { return r.k; });
+      var ada = ROLE_LIST.some(function (r) { return tutup[a.kode + '|' + r.k]; });
+      return '<tr data-kode="' + esc(a.kode) + '" class="' + (ada ? 'rl-hid' : '') + '"><td>' + esc(a.nama) +
+        (a.aktif ? '' : '<span class="rl-gl">Sedang dikunci untuk semua</span>') + '</td>' +
+        ROLE_LIST.map(function (r) {
+          if (asli.indexOf(r.k) < 0) return '<td class="rl-na" title="Role ini memang tidak memiliki aplikasi ini">—</td>';
+          return '<td><input type="checkbox" data-role="' + r.k + '" ' + (tutup[a.kode + '|' + r.k] ? '' : 'checked') +
+            ' aria-label="' + esc(a.nama) + ' tampil untuk ' + r.n + '"></td>';
+        }).join('') + '</tr>';
+    }).join('');
+
+    content.innerHTML =
+      '<div class="panel-head"><div><div class="panel-head__title">Tampil per Role</div>' +
+      '<div class="panel-head__desc">Centang = aplikasi <b>tampil</b> untuk role itu; hilangkan centang untuk <b>menyembunyikannya</b> dari role tersebut saja. Aplikasi yang disembunyikan hilang dari portal, menu bawah, menu Aplikasi, dan kartu dashboard, dan alamat langsungnya juga ditolak. Tanda — berarti role itu memang tidak memiliki aplikasi tersebut. Kunci Aplikasi (untuk semua pengguna) tetap berjalan sendiri. Developer selalu melihat semuanya. Perubahan langsung berlaku.</div></div></div>' +
+      '<div class="rl-wrap"><table class="rl-tbl"><thead>' + kepala + '</thead><tbody id="rlBody">' + baris + '</tbody></table></div>' +
+      '<div class="rl-flash" id="rlFlash"></div>';
+
+    document.getElementById('rlBody').addEventListener('change', async function (e) {
+      var cb = e.target;
+      if (!cb || cb.type !== 'checkbox' || !cb.dataset.role) return;
+      var tr = cb.closest('tr'), kode = tr.dataset.kode, role = cb.dataset.role, tampil = cb.checked;
+      var flash = document.getElementById('rlFlash');
+      cb.disabled = true;
+      var res = await supabaseClient.from('akses_aplikasi_role')
+        .upsert({ kode: kode, role: role, tampil: tampil, diubah_pada: new Date().toISOString() }, { onConflict: 'kode,role' })
+        .select('kode');
+      cb.disabled = false;
+      // RLS yang menolak tulis bisa tanpa galat tetapi 0 baris: jangan lapor berhasil.
+      if (res.error || !res.data || !res.data.length) {
+        cb.checked = !tampil;
+        flashDi(flash, false, 'Gagal menyimpan: ' + (res.error ? res.error.message : 'tidak ada data yang berubah. Pastikan akun ini developer dan migrasi_akses_role.sql sudah dijalankan.'));
+        return;
+      }
+      tr.classList.toggle('rl-hid', ROLE_LIST.some(function (r) { var c = tr.querySelector('input[data-role="' + r.k + '"]'); return c && !c.checked; }));
+      flashDi(flash, true, 'Tersimpan.');
     });
   }
 
@@ -805,6 +903,7 @@
   // ---------- Navigasi tab ----------
   var TAB = {
     kunci:        { judul: 'Akses Aplikasi',            meta: 'Kunci atau buka aplikasi untuk semua pengguna', render: renderKunci },
+    role:         { judul: 'Tampil per Role',          meta: 'Tampilkan atau sembunyikan aplikasi untuk role tertentu', render: renderRole },
     pemeliharaan: { judul: 'Pemeliharaan & Pengumuman', meta: 'Tutup seluruh portal atau umumkan sesuatu ke pengguna', render: renderPemeliharaan },
     akun:         { judul: 'Manajemen Akun',          meta: 'Kelola akun pengguna dan lihat portal sebagai mereka', render: renderAkun },
     kesehatan:    { judul: 'Kesehatan Sistem',          meta: 'Pantau koneksi, kapasitas, dan Edge Function', render: renderKesehatan }

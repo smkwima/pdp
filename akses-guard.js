@@ -11,6 +11,10 @@
  * - PENGUMUMAN: banner di bagian atas halaman (dari Developer dan dari Kepala
  *   Sekolah, bisa tampil bersamaan), bisa ditutup per sesi, hilang otomatis
  *   setelah waktu berakhir, dan diperbarui sendiri tiap 2 menit.
+ * - TAMPIL PER ROLE (tabel akses_aplikasi_role): developer bisa menyembunyikan sebuah
+ *   aplikasi dari role tertentu saja. Aplikasi itu hilang dari semua menu role tsb
+ *   (lewat d.sembunyi, jadi portal/menu bawah/kepsek-nav ikut otomatis) dan alamat
+ *   langsungnya ditolak. Tidak ada baris = tampil.
  * - Portal / menu bawah: AksesAplikasi.muat() memberi daftar status
  *   supaya kartu aplikasi bisa ditampilkan dengan gembok.
  * - Aman bila migrasi belum dijalankan: kalau tabel tidak terbaca,
@@ -55,11 +59,13 @@
 
   var cache = null;
   // Hasil: { peran, kunci: { kode: { nama, keterangan } } (hanya yang dikunci),
-  //          sembunyi: { kode: true } (dikunci DAN disembunyikan dari menu), sistem: baris pengaturan_sistem | null }
+  //          sembunyi: { kode: true } (disembunyikan dari menu: dikunci global ATAU disembunyikan untuk role pengguna),
+  //          peranTutup: { kode: { nama } } (disembunyikan khusus untuk role pengguna ini; halamannya ikut ditolak),
+  //          sistem: baris pengaturan_sistem | null }
   async function muat() {
     if (cache) return cache;
     cache = (async function () {
-      var hasil = { peran: null, kunci: {}, sembunyi: {}, sistem: null };
+      var hasil = { peran: null, kunci: {}, sembunyi: {}, peranTutup: {}, sistem: null };
       try {
         var ses = await supabaseClient.auth.getSession();
         var user = ses.data && ses.data.session && ses.data.session.user;
@@ -75,8 +81,10 @@
           // Kolom 'tersembunyi' belum ada (migrasi belum dijalankan): baca tanpa kolom itu supaya kunci tetap jalan.
           r = await supabaseClient.from('akses_aplikasi').select('kode, nama, aktif, keterangan');
         }
+        var namaApp = {};
         if (!r.error && r.data) { // tabel belum ada -> semua aktif
           r.data.forEach(function (a) {
+            namaApp[a.kode] = a.nama;
             if (a.aktif === false) {
               hasil.kunci[a.kode] = { nama: a.nama, keterangan: a.keterangan || '' };
               if (a.tersembunyi === true) hasil.sembunyi[a.kode] = true; // tersembunyi selalu ikut terkunci
@@ -84,6 +92,20 @@
           });
         }
         if (!s.error && s.data) hasil.sistem = s.data;
+        // Tampil per role: baris tampil=false untuk role pengguna ini. Tabel belum ada / gagal baca -> abaikan (semua tampil).
+        if (hasil.peran && hasil.peran !== 'developer') {
+          try {
+            var rr = await supabaseClient.from('akses_aplikasi_role').select('kode, tampil').eq('role', hasil.peran);
+            if (!rr.error && rr.data) {
+              rr.data.forEach(function (b) {
+                if (b.tampil === false) {
+                  hasil.sembunyi[b.kode] = true;
+                  hasil.peranTutup[b.kode] = { nama: namaApp[b.kode] || 'Aplikasi' };
+                }
+              });
+            }
+          } catch (e2) { /* abaikan: semua tampil */ }
+        }
       } catch (e) { /* gagal baca: jangan mengunci siapa pun */ }
       return hasil;
     })();
@@ -102,12 +124,12 @@
 
   function tampilkanTerkunci(info) {
     sesudahBodySiap(function () {
-      document.title = 'Aplikasi dikunci — ' + info.nama;
+      document.title = (info.tanpaKunci ? 'Aplikasi tidak tersedia — ' : 'Aplikasi dikunci — ') + info.nama;
       document.body.innerHTML =
         '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#f1f5f9;font-family:\'Plus Jakarta Sans\',system-ui,sans-serif;">' +
         '<div style="max-width:420px;width:100%;background:#fff;border:1px solid #e2e8f0;border-radius:16px;padding:32px 28px;text-align:center;">' +
         '<div style="width:56px;height:56px;margin:0 auto 16px;border-radius:50%;background:#fee2e2;display:flex;align-items:center;justify-content:center;font-size:26px;">🔒</div>' +
-        '<div style="font-size:19px;font-weight:700;color:#0f172a;margin-bottom:8px;">' + esc(info.nama) + ' sedang dikunci</div>' +
+        '<div style="font-size:19px;font-weight:700;color:#0f172a;margin-bottom:8px;">' + esc(info.nama) + (info.tanpaKunci ? ' tidak tersedia' : ' sedang dikunci') + '</div>' +
         '<div style="font-size:14px;line-height:1.6;color:#475569;margin-bottom:22px;">' + esc(info.keterangan || 'Aplikasi ini sementara tidak dapat diakses. Hubungi admin atau developer untuk informasi lebih lanjut.') + '</div>' +
         '<a href="portal.html" style="display:inline-block;padding:10px 20px;border-radius:10px;background:#1d4ed8;color:#fff;font-weight:600;font-size:14px;text-decoration:none;">Kembali ke Menu Utama</a>' +
         '</div></div>';
@@ -329,6 +351,11 @@
       if (d.sistem && d.sistem.pemeliharaan_aktif && !developer) { tampilkanPemeliharaan(d.sistem); return; }
       var info = kode && d.kunci[kode];
       if (info && !developer) { tampilkanTerkunci(info); return; }
+      var tutupRole = kode && d.peranTutup && d.peranTutup[kode];
+      if (tutupRole && !developer) {
+        tampilkanTerkunci({ nama: tutupRole.nama, tanpaKunci: true, keterangan: 'Aplikasi ini tidak tersedia untuk peran Anda. Hubungi admin atau developer bila perlu akses.' });
+        return;
+      }
       if (d.sistem && d.sistem.pemeliharaan_aktif && developer) {
         pasangBanner('pemeliharaan', 'peringatan', 'Mode pemeliharaan sedang AKTIF. Hanya Anda (developer) yang bisa membuka halaman ini; pengguna lain melihat layar pemeliharaan.', null, null);
       } else {
