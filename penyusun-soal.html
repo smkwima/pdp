@@ -78,7 +78,7 @@ ol.tut{margin:10px 0 0;padding-left:22px}ol.tut li{margin:10px 0;line-height:1.5
 <div class="card"><h2>Upload soal dari Word (.docx)</h2><p>Unggah file soal yang sudah ada. Teks dan <b>gambar</b> dibaca otomatis (rumus Word seperti akar dan pecahan juga ikut dibaca). Gambar ditandai <code>[[G1]]</code>, <code>[[G2]]</code>, ... di teks, lalu Gemini merapikan soal ke format CBT tanpa menyentuh penanda itu. Gambar asli dipasang kembali saat Unduh .docx.</p>
 <label>Pilih file .docx</label><input type="file" id="upfile" accept=".docx" onchange="readDocxUpload(this)">
 <label class="chk"><input type="checkbox" id="sendimg" checked> Kirim gambar ke Gemini (soal bergambar lebih dipahami, kunci AI lebih akurat)</label>
-<p class="hint">Aturan CBT: maksimal 1 gambar per soal dan 1 per opsi, gambar sebaris di akhir teks soal/opsi, bukan di bacaan atau tabel. Gambar EMF/WMF tidak bisa dibaca browser dan perlu dipasang manual. Gambar dikecilkan otomatis (maksimal 1400 px, di bawah 1 MB).</p>
+<p class="hint">Aturan CBT: maksimal 1 gambar per soal dan 1 per opsi, gambar sebaris di akhir teks soal/opsi, bukan di bacaan atau tabel. Gambar EMF/WMF tidak bisa dibaca browser dan perlu dipasang manual. Gambar diambil persis seperti yang tampil di Word: crop, putar, balik, dan ukuran ikut; foto asli dipakai apa adanya bila di bawah 1,5 MB. Diagram/bentuk yang digambar di Word (bukan foto) tidak bisa diambil.</p>
 <div id="imgstrip1"></div></div>
 </section>
 
@@ -329,17 +329,33 @@ function docxParaText(p,reg,st){let out='',math=false;const seen=new Set();
   if(ln==='tab'||ln==='br'||ln==='cr'){out+=' ';return}
   if(ln==='noBreakHyphen'){out+='-';return}
   if(ln==='blip'||ln==='imagedata'){const m=reg(n.getAttributeNS(NS_R,ln==='blip'?'embed':'id'),n);if(m&&!seen.has(m)){seen.add(m);out+=' '+m+' '}return}
+  if((ln==='drawing'||ln==='pict')&&!n.getElementsByTagNameNS('*','blip').length&&!n.getElementsByTagNameNS('*','imagedata').length){out+=' [GAMBAR TIDAK TERBACA] ';st.shape=(st.shape||0)+1}
   for(let c=n.firstChild;c;c=c.nextSibling)walk(c)})(p);
  const pp=kidOf(p,'pPr');if(pp&&kidOf(pp,'numPr')&&out.trim()){st.auto++;out='• '+out.trim()}
  out=out.replace(/\s+/g,' ').trim();return math?fixMath(out):out}
-async function prepImage(u8,ext){
+function imgCrop(n){const c={l:0,t:0,r:0,b:0,rot:0,fh:0,fv:0};
+ if(n.localName==='blip'){const bf=n.parentNode,sr=bf&&kidOf(bf,'srcRect');
+  if(sr)['l','t','r','b'].forEach(k=>{c[k]=(+sr.getAttribute(k)||0)/100000});
+  const sp=bf&&bf.parentNode&&kidOf(bf.parentNode,'spPr'),xf=sp&&kidOf(sp,'xfrm');
+  if(xf){c.rot=((+xf.getAttribute('rot')||0)/60000)%360;c.fh=xf.getAttribute('flipH')==='1'?1:0;c.fv=xf.getAttribute('flipV')==='1'?1:0}}
+ else{const pv=v=>{if(!v)return 0;v=String(v);return /%$/.test(v)?parseFloat(v)/100:/f$/i.test(v)?parseFloat(v)/65536:0};
+  c.l=pv(n.getAttribute('cropleft'));c.t=pv(n.getAttribute('croptop'));c.r=pv(n.getAttribute('cropright'));c.b=pv(n.getAttribute('cropbottom'))}
+ return c}
+async function prepImage(u8,ext,cr){
  const mime={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',bmp:'image/bmp',webp:'image/webp'}[ext];if(!mime)return null;
- try{const bmp=await createImageBitmap(new Blob([u8],{type:mime}));let w=bmp.width,h=bmp.height;const k=Math.min(1,1400/Math.max(w,h));w=Math.max(1,Math.round(w*k));h=Math.max(1,Math.round(h*k));
-  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(bmp,0,0,w,h);
-  const jp=(ext==='jpg'||ext==='jpeg');let out=jp?'jpeg':'png';
-  let blob=await new Promise(r=>c.toBlob(r,jp?'image/jpeg':'image/png',0.88));
-  if(blob.size>1000000){out='jpeg';let q=0.85;do{blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q));q-=0.15}while(blob.size>1000000&&q>0.3)}
-  return{bytes:new Uint8Array(await blob.arrayBuffer()),ext:out,mime:out==='png'?'image/png':'image/jpeg',w,h}}catch(e){return null}}
+ try{const bmp=await createImageBitmap(new Blob([u8],{type:mime}));const W=bmp.width,H=bmp.height;cr=cr||{l:0,t:0,r:0,b:0,rot:0,fh:0,fv:0};
+  const plain=!cr.l&&!cr.t&&!cr.r&&!cr.b&&!cr.rot&&!cr.fh&&!cr.fv;
+  if(plain&&(ext==='png'||ext==='jpg'||ext==='jpeg')&&u8.length<=1500000&&Math.max(W,H)<=2400)return{bytes:u8,ext:ext==='png'?'png':'jpeg',mime,w:W,h:H};
+  const sx=Math.max(0,cr.l)*W,sy=Math.max(0,cr.t)*H,sw=Math.max(1,W-sx-Math.max(0,cr.r)*W),sh=Math.max(1,H-sy-Math.max(0,cr.b)*H);
+  const k=Math.min(1,2000/Math.max(sw,sh)),dw=Math.max(1,Math.round(sw*k)),dh=Math.max(1,Math.round(sh*k)),rad=(cr.rot||0)*Math.PI/180;
+  const cw=Math.max(1,Math.ceil(Math.abs(dw*Math.cos(rad))+Math.abs(dh*Math.sin(rad)))),ch=Math.max(1,Math.ceil(Math.abs(dw*Math.sin(rad))+Math.abs(dh*Math.cos(rad))));
+  const c=document.createElement('canvas');c.width=cw;c.height=ch;const g=c.getContext('2d');
+  g.translate(cw/2,ch/2);g.rotate(rad);g.scale(cr.fh?-1:1,cr.fv?-1:1);g.drawImage(bmp,sx,sy,sw,sh,-dw/2,-dh/2,dw,dh);
+  const flat=()=>{const f=document.createElement('canvas');f.width=cw;f.height=ch;const x=f.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cw,ch);x.drawImage(c,0,0);return f};
+  const toB=(cv,t,q)=>new Promise(r=>cv.toBlob(r,t,q));
+  let jp=(ext==='jpg'||ext==='jpeg'),blob=jp?await toB(flat(),'image/jpeg',0.92):await toB(c,'image/png');
+  if(blob.size>1500000){jp=true;let q=0.88;const f=flat();do{blob=await toB(f,'image/jpeg',q);q-=0.12}while(blob.size>1500000&&q>0.3)}
+  return{bytes:new Uint8Array(await blob.arrayBuffer()),ext:jp?'jpeg':'png',mime:jp?'image/jpeg':'image/png',w:cw,h:ch}}catch(e){return null}}
 function u8b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
 function renderStrip(){const ids=Object.keys(IMGS);
  const h=ids.length?`<div class="card"><h2>Gambar dari file (${ids.length})</h2><p class="hint">Penanda <code>[[G1]]</code> di teks menunjukkan posisi gambar; jangan dihapus. Gambar dipasang kembali saat Unduh .docx.</p><div style="display:flex;flex-wrap:wrap;gap:10px">${ids.map(k=>`<figure style="margin:0;width:110px;text-align:center"><img src="${IMGS[k].url}" alt="" style="max-width:110px;max-height:80px;border:1px solid var(--line);border-radius:6px;background:#fff"><figcaption style="font-size:11px;color:var(--mut)">[[${k}]]</figcaption></figure>`).join('')}</div><div class="btns"><button type="button" onclick="clearImgs()">Hapus semua gambar</button></div></div>`:'';
@@ -354,8 +370,9 @@ async function readDocxUpload(inp){const f=inp.files&&inp.files[0];if(!f)return;
   if(rf){const rd=dp.parseFromString(await rf.async('string'),'application/xml');Array.from(rd.getElementsByTagName('Relationship')).forEach(r=>{if(r.getAttribute('TargetMode')!=='External')rel[r.getAttribute('Id')]=r.getAttribute('Target')})}
   const want={},byPath={};let seq=0;const st={auto:0,tbl:0};
   const reg=(rid,n)=>{let t=rel[rid];if(!t)return null;t=t.charAt(0)==='/'?t.slice(1):'word/'+t;t=t.replace(/[^\/]+\/\.\.\//g,'');
-   if(!byPath[t]){const k='G'+(++seq);byPath[t]=k;let cx=0,cy=0;for(let a=n.parentNode;a;a=a.parentNode){if(a.localName==='inline'||a.localName==='anchor'){const e=kidOf(a,'extent');if(e){cx=+e.getAttribute('cx')||0;cy=+e.getAttribute('cy')||0}break}}want[k]={path:t,cx,cy}}
-   return '[['+byPath[t]+']]'};
+   const cr=imgCrop(n),key=[t,cr.l,cr.t,cr.r,cr.b,cr.rot,cr.fh,cr.fv].join('|');
+   if(!byPath[key]){const k='G'+(++seq);byPath[key]=k;let cx=0,cy=0;for(let a=n.parentNode;a;a=a.parentNode){if(a.localName==='inline'||a.localName==='anchor'){const e=kidOf(a,'extent');if(e){cx=+e.getAttribute('cx')||0;cy=+e.getAttribute('cy')||0}break}}want[k]={path:t,cx,cy,cr}}
+   return '[['+byPath[key]+']]'};
   const lines=[];
   const blocks=par=>Array.from(par.children).forEach(c=>{const ln=c.localName;
    if(ln==='p'){const t=docxParaText(c,reg,st);if(t)lines.push(t)}
@@ -364,14 +381,15 @@ async function readDocxUpload(inp){const f=inp.files&&inp.files[0];if(!f)return;
   blocks(doc.getElementsByTagNameNS('http://schemas.openxmlformats.org/wordprocessingml/2006/main','body')[0]);
   clearImgs();const bad=[];let text=lines.join('\n');
   for(const k of Object.keys(want)){const w=want[k],zf=z.file(w.path);let m=null;
-   if(zf){m=await prepImage(await zf.async('uint8array'),w.path.split('.').pop().toLowerCase())}
-   if(m){m.cx=w.cx;m.cy=w.cy;m.b64=u8b64(m.bytes);m.url=URL.createObjectURL(new Blob([m.bytes],{type:m.mime}));IMGS[k]=m}
+   if(zf){m=await prepImage(await zf.async('uint8array'),w.path.split('.').pop().toLowerCase(),w.cr)}
+   if(m){m.cx=w.cr.rot?0:w.cx;m.cy=w.cr.rot?0:w.cy;m.b64=u8b64(m.bytes);m.url=URL.createObjectURL(new Blob([m.bytes],{type:m.mime}));IMGS[k]=m}
    else{bad.push(w.path.split('/').pop());text=text.split('[['+k+']]').join('[GAMBAR TIDAK TERBACA]')}}
   $('paste').value=text;renderStrip();show('paste');
   const msg=[`Terbaca ${lines.length} baris dan ${Object.keys(IMGS).length} gambar dari "${f.name}". Klik "Rapikan ke format CBT".`];
   if(bad.length)msg.push('Gambar yang formatnya tidak bisa dibaca browser (mis. EMF/WMF) diberi tanda [GAMBAR TIDAK TERBACA]; pasang manual di Word: '+bad.join(', ')+'.');
+  if(st.shape)msg.push(st.shape+' objek gambar berupa bentuk/grafik/diagram Word (bukan foto) tidak bisa diambil; ditandai [GAMBAR TIDAK TERBACA]. Pasang manual di Word, atau simpan sebagai gambar (Copy sebagai gambar) lalu ganti.');
   if(st.auto)msg.push(st.auto+' paragraf memakai daftar otomatis Word (nomor/huruf tidak ikut terbaca); periksa urutan dan opsi di hasil.');
-  say(msg.join('\n'),(bad.length||st.auto)?'warn':'ok')}
+  say(msg.join('\n'),(bad.length||st.auto||st.shape)?'warn':'ok')}
  catch(e){say('Gagal membaca file: '+e.message,'err')}
  inp.value=''}
 function imgRule(){const src=MODE==='paste'?$('paste').value:'';if(!/\[\[G\d+\]\]/.test(src))return '';
@@ -382,7 +400,7 @@ function buildParts(){const parts=[{text:MODE==='paste'?buildPastePrompt():build
  return parts}
 function docxDrawing(k,ctx){const im=IMGS[k];
  if(!ctx.rid[k]){const n=ctx.files.length+1;ctx.files.push({name:'image'+n+'.'+(im.ext==='jpeg'?'jpg':im.ext),bytes:im.bytes});ctx.rid[k]='rIdImg'+n}
- let cx=im.cx||im.w*9525,cy=im.cy||im.h*9525;const s=Math.min(1,4320000/cx,3600000/cy);cx=Math.round(cx*s);cy=Math.round(cy*s);const id=++ctx.n,r=ctx.rid[k];
+ let cx=im.cx||im.w*9525,cy=im.cy||im.h*9525;const s=Math.min(1,6100000/cx,7500000/cy);cx=Math.round(cx*s);cy=Math.round(cy*s);const id=++ctx.n,r=ctx.rid[k];
  return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Gambar ${id}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${id}" name="${r}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${r}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`}
 function docxPara(line,ctx){const ids=[];const txt=line.replace(GRE,(m,k)=>{if(IMGS[k]){ids.push(k);return ''}return m}).replace(/\s{2,}/g,' ').trim();
  return '<w:p>'+(txt?`<w:r><w:t xml:space="preserve">${esc(txt)}${ids.length?' ':''}</w:t></w:r>`:'')+ids.map(k=>docxDrawing(k,ctx)).join('')+'</w:p>'}
