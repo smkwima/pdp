@@ -183,7 +183,9 @@ function show(p){if(p==='buat'||p==='paste')MODE=p;
  if(p==='home')refreshHome();$('ptitle').textContent=PTITLE[p];$('crumb').textContent='Alat Bantu Penyusun Soal';closeSide();window.scrollTo(0,0)}
 function nav(p){say('');show(p)}
 function setMode(m){show(m)}
-const SCHEMA=`Keluarkan HANYA JSON array tanpa teks lain. Setiap elemen:
+const MATH_RULE=`Aturan RUMUS: tulis rumus matematika sebagai teks biasa dengan simbol Unicode, JANGAN pakai LaTeX atau tanda $. Akar kuadrat ditulis √ (contoh: √16, √(x+5), 3√2), akar pangkat tiga ∛27, pangkat dengan superskrip (x², 10³, a⁻¹), pecahan dengan garis miring (1/2, (a+b)/c), perkalian ×, pembagian ÷, ≤ ≥ ≠ ± π. Contoh yang BENAR: "Hasil dari √144 + √(25) adalah ...". Contoh yang SALAH: "\\sqrt{144}", "sqrt(144)", "$\\frac{1}{2}$".`;
+const SCHEMA=MATH_RULE+`
+Keluarkan HANYA JSON array tanpa teks lain. Setiap elemen:
 {"type":"PG|PGK|BS|RB|ESSAY","teks":"pertanyaan","opsi":["teks opsi tanpa huruf A/B"],"kunci":["A"],"kunci_ai":false,"kolom":["Kolom1","Kolom2"],"pernyataan":[{"teks":"pernyataan","kolom":"Kolom1"}],"bacaan":"teks bacaan atau null","tabel":null}
 Isi "opsi" dan "kunci" untuk PG/PGK/BS (BS: opsi ["Benar","Salah"], kunci ["A"] bila benar). Isi "kolom" dan "pernyataan" hanya untuk RB (nama kolom pada pernyataan harus persis sama dengan salah satu "kolom", tanpa tanda "=" pada teks pernyataan). ESSAY tanpa opsi. Field "tabel" diisi hanya bila ada tabel (aturannya di atas), selain itu null.`;
 const TABLE_RULE=`Aturan TABEL: tabel ditaruh di field "tabel" berupa array baris, tiap baris array teks sel, contoh [["Nama","Nilai"],["Ani","80"]]. Baris pertama adalah judul kolom. Maksimal 8 baris dan 6 kolom, isi sel singkat tanpa karakter "|". Semua soal dalam satu kelompok tabel memuat "tabel" yang PERSIS sama. Field "bacaan" boleh berisi kalimat pengantar singkat (mis. "Perhatikan tabel berikut!") atau null. Field "teks" hanya berisi pertanyaan. Data pada tabel harus konsisten dan cukup untuk menjawab soal.`;
@@ -242,9 +244,29 @@ async function generate(){const key=$('key').value.trim();if(!key)return say('Is
   const items=parseJson(c.content.parts.map(p=>p.text||'').join(''));const w=[];if(MODE==='buat'){const exp=ROWS.filter(r=>r.materi.trim()).reduce((a,r)=>a+rowN(r),0);if(Array.isArray(items)&&items.length!==exp)w.push(`Jumlah soal dari Gemini ${items.length}, diminta ${exp}. Periksa lalu tambah atau kurangi manual.`);const sk=ROWS.filter(r=>!r.materi.trim()&&rowN(r)>0).length;if(sk)w.push(`${sk} materi tanpa teks materi dilewati.`)}if(items._cut||c.finishReason==='MAX_TOKENS')w.push(MODE==='paste'?'Jawaban terpotong, sebagian soal terakhir mungkin hilang. Tempel soal dalam beberapa bagian.':'Jawaban terpotong, sebagian soal terakhir mungkin hilang. Kurangi jumlah soal.');
   $('out').value=toText(items,w);check();say(w.length?w.join('\n'):'Selesai. Periksa hasilnya, lalu unduh.',w.length?'warn':'ok');show('hasil')}
  catch(e){say('Gagal: '+e.message,'err')}finally{$('go').disabled=false}}
-const L='ABCDE',one=s=>String(s==null?'':s).replace(/\s*\n+\s*/g,' ').trim();
+const SUPM={'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','−':'⁻','n':'ⁿ','(':'⁽',')':'⁾'},SUBM={'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉','+':'₊','-':'₋','n':'ₙ'};
+const mapAll=(x,M)=>{const a=[...x];return a.every(c=>M[c])?a.map(c=>M[c]).join(''):null};
+const mWrap=a=>{a=a.trim();return /^[\w.,√∛∜]+$/.test(a)?a:'('+a+')'};
+function mRoot(n,x){x=x.trim();const b=/^[\w.,]+$/.test(x)?x:'('+x+')';n=String(n).trim();return n==='3'?'∛'+b:n==='4'?'∜'+b:n==='2'||!n?'√'+b:(mapAll(n,SUPM)||('^'+n))+'√'+b}
+function fixMath(s){s=String(s==null?'':s);
+ if(!/[\\$^_\x08\x09\x0c]|sqrt/i.test(s))return s;
+ s=s.replace(/\x0c(?=rac)/g,'\\f').replace(/\t(?=imes|ext|heta)/g,'\\t').replace(/\x08(?=eta|ar|inom)/g,'\\b');
+ s=s.replace(/\$\$?([^$]+)\$\$?/g,'$1').replace(/\\[()\[\]]/g,'').replace(/\\(?:left|right)\b/g,'').replace(/\\text\{([^{}]*)\}/g,'$1');
+ const A='((?:[^{}]|\\{[^{}]*\\})*)';
+ for(let i=0;i<2;i++){
+  s=s.replace(new RegExp('\\\\sqrt\\[([^\\]]*)\\]\\{'+A+'\\}','g'),(m,n,x)=>mRoot(n,x));
+  s=s.replace(new RegExp('\\\\sqrt\\s*\\{'+A+'\\}','g'),(m,x)=>mRoot('2',x));
+  s=s.replace(new RegExp('\\\\[dt]?frac\\s*\\{'+A+'\\}\\s*\\{'+A+'\\}','g'),(m,a,b)=>mWrap(a)+'/'+mWrap(b));
+ }
+ s=s.replace(/\\sqrt\s*([0-9]+|[a-zA-Z])/g,'√$1').replace(/\bsqrt\s*\(/gi,'√(').replace(/\bsqrt\s*([0-9]+)/gi,'√$1');
+ const SYM={times:'×',div:'÷',cdot:'·',pm:'±',leq:'≤',le:'≤',geq:'≥',ge:'≥',neq:'≠',ne:'≠',approx:'≈',pi:'π',infty:'∞',degree:'°',circ:'°',alpha:'α',beta:'β',theta:'θ',Delta:'Δ'};
+ s=s.replace(/\\([A-Za-z]+)/g,(m,k)=>SYM[k]||m);
+ s=s.replace(/\^\{([^{}]*)\}/g,(m,x)=>mapAll(x,SUPM)||'^('+x+')').replace(/\^([0-9n])/g,(m,x)=>SUPM[x]);
+ s=s.replace(/_\{([^{}]*)\}/g,(m,x)=>mapAll(x,SUBM)||'_('+x+')').replace(/([A-Za-z\)])_([0-9n])/g,(m,a,x)=>a+SUBM[x]);
+ return s}
+const L='ABCDE',one=s=>fixMath(String(s==null?'':s)).replace(/\s*\n+\s*/g,' ').trim();
 function toText(items,w){const o=[],aiK=[];let n=0,prev=null;const po=$('p_obj').value||10,pe=$('p_es').value||15;
- items.forEach(q=>{const b=q&&q.bacaan!=null?String(q.bacaan).trim():'';q._bc=(b&&!/^null$/i.test(b))?fixDialog(b):null;if(!q._bc&&q.teks&&/\n/.test(String(q.teks))){const d=extractDialog(String(q.teks));if(d){q._bc=d.bac;q.teks=d.q}}});
+ items.forEach(q=>{const b=q&&q.bacaan!=null?String(q.bacaan).trim():'';q._bc=(b&&!/^null$/i.test(b))?fixDialog(fixMath(b)):null;if(!q._bc&&q.teks&&/\n/.test(String(q.teks))){const d=extractDialog(String(q.teks));if(d){q._bc=d.bac;q.teks=d.q}}});
  const tbMsg={Indonesia:'Perhatikan tabel berikut.',Inggris:'Study the table below.',Jawa:'Cermati tabel ing ngisor iki.'}[$('bahasa').value]||'Perhatikan tabel berikut.';
  items.forEach(q=>{q._tb=normTabel(q&&q.tabel);if(q._tb&&!q._bc)q._bc=tbMsg;q._key=q._bc?q._bc+(q._tb?'\u0001'+JSON.stringify(q._tb):''):null});
  items.forEach((q,idx)=>{const T=String(q.type||'').toUpperCase();if(!['PG','PGK','BS','RB','ESSAY'].includes(T)){w.push('Jenis soal tidak dikenal dilewati: '+q.type);return}
