@@ -174,7 +174,8 @@
   .pt-mod--img { flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; position: relative; }
   .pt-mod--baru { background: #fffbeb; border: 2px solid #fbbf24; }
   .pt-mod--baru:hover { border-color: #f59e0b; box-shadow: 0 10px 24px -10px rgba(245,158,11,.55); }
-  .pt-mod__img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #fff; border-bottom: 1px solid var(--border); }
+  .pt-mod__img { display: block; width: 100%; aspect-ratio: 3 / 2; flex: 1 1 auto; min-height: 0; object-fit: cover; object-position: center; background: #fff; border-bottom: 1px solid var(--border); }
+  .pt-mod--img .pt-mod__body { flex: 0 0 auto; }
   .pt-mod--baru .pt-mod__img { border-bottom: 2px dashed #fcd34d; }
   .pt-mod__body { padding: 10px 14px 13px; }
   .pt-mod--baru .pt-mod__t { color: #78350f; }
