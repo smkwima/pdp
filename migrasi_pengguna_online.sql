@@ -7,7 +7,8 @@
 --  - Setiap halaman yang memasang akses-guard.js mengirim "detak" (online_ping)
 --    tiap ~60 detik selama tab terlihat. Yang tercatat hanya waktu terakhir aktif
 --    dan nama halaman; satu baris per pengguna.
---  - Admin dan developer TIDAK dicatat sama sekali.
+--  - Admin TIDAK dicatat sama sekali. Developer dicatat (dipakai obrolan) tetapi tidak
+--    pernah ditampilkan di tab Pengguna Online.
 --  - Hanya developer yang bisa membaca daftar (dev_pengguna_online). Tabelnya
 --    tertutup rapat: browser tidak bisa membaca/menulis langsung.
 --  - Dianggap online bila detak terakhir kurang dari 3 menit lalu.
@@ -39,8 +40,8 @@ begin
 
   select p.role::text into v_peran from public.profiles p where p.id = v_uid;
 
-  -- Admin & developer tidak dipantau (hapus sisa baris bila perannya baru berubah).
-  if v_peran in ('admin', 'developer') then
+  -- Admin tidak dipantau (hapus sisa baris bila perannya baru berubah).
+  if v_peran = 'admin' then
     delete from public.pengguna_online where user_id = v_uid;
     return;
   end if;

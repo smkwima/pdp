@@ -340,7 +340,7 @@
 
   // ---------- DETAK ONLINE ----------
   // Mengirim "saya masih membuka portal" tiap ~60 detik selama tab terlihat, supaya developer bisa
-  // melihat siapa yang sedang online (developer.html -> Pengguna Online). Admin & developer tidak
+  // melihat siapa yang sedang online (developer.html -> Pengguna Online). Admin tidak
   // dikirim. Mode "Lihat sebagai" tidak ikut: permintaannya diblokir supabase-client.js, jadi
   // akun yang sedang dilihat developer tidak tampil online karenanya.
   var timerOnline = null;
@@ -356,7 +356,7 @@
   }
   async function mulaiOnline(d) {
     if (timerOnline) return;
-    if (d && (d.peran === 'admin' || d.peran === 'developer')) return;
+    if (d && d.peran === 'admin') return;
     try {
       var ses = await supabaseClient.auth.getSession();
       if (!ses.data || !ses.data.session) return;
@@ -364,6 +364,20 @@
     kirimDetak();
     timerOnline = setInterval(kirimDetak, 60000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) kirimDetak(); });
+  }
+
+  // ---------- OBROLAN KOORDINASI ----------
+  // Tombol obrolan melayang (obrolan.js) hanya untuk guru, kepsek, staf, pengawas, dan developer.
+  var PERAN_OBROLAN = { guru: 1, kepsek: 1, staf: 1, pengawas: 1, developer: 1 };
+  function mulaiObrolan(d) {
+    if (!d || !PERAN_OBROLAN[d.peran] || window.__pdpObrolanMuat) return;
+    if (window.PdpLihat && PdpLihat.aktif && PdpLihat.aktif()) return; // mode Lihat sebagai: tanpa obrolan
+    window.__pdpObrolanMuat = true;
+    window.__pdpPeran = d.peran;
+    var sc = document.createElement('script');
+    sc.src = 'obrolan.js?v=1';
+    sc.async = true;
+    sesudahBodySiap(function () { document.head.appendChild(sc); });
   }
 
   async function jaga() {
@@ -385,6 +399,7 @@
         tampilkanTerkunci({ nama: tutupRole.nama, tanpaKunci: true, keterangan: 'Aplikasi ini tidak tersedia untuk peran Anda. Hubungi admin atau developer bila perlu akses.' });
         return;
       }
+      mulaiObrolan(d);
       if (d.sistem && d.sistem.pemeliharaan_aktif && developer) {
         pasangBanner('pemeliharaan', 'peringatan', 'Mode pemeliharaan sedang AKTIF. Hanya Anda (developer) yang bisa membuka halaman ini; pengguna lain melihat layar pemeliharaan.', null, null);
       } else {

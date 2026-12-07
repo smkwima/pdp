@@ -983,7 +983,7 @@
     }).join('');
     content.innerHTML =
       '<div class="panel-head"><div><div class="panel-head__title">Pengguna Online</div>' +
-      '<div class="panel-head__desc">Daftar pengguna yang sedang membuka portal (aktif dalam ' + ONLINE_MENIT + ' menit terakhir). Admin dan developer tidak dicatat dan tidak tampil di sini. Pengguna yang menutup tab atau berpindah aplikasi di HP akan hilang dari daftar dalam beberapa menit.</div></div></div>' +
+      '<div class="panel-head__desc">Daftar pengguna yang sedang membuka portal (aktif dalam ' + ONLINE_MENIT + ' menit terakhir). Admin dan developer tidak ditampilkan di sini. Pengguna yang menutup tab atau berpindah aplikasi di HP akan hilang dari daftar dalam beberapa menit.</div></div></div>' +
       '<div class="dv-grid" id="olRingkas"></div>' +
       '<div class="dv-filter"><input type="search" id="olCari" placeholder="Cari nama, email, atau NIS..." value="' + esc(online.cari) + '" aria-label="Cari pengguna online"><select id="olPeran" aria-label="Filter peran">' + opsiPeran + '</select>' +
       '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#475569;"><input type="checkbox" id="olAuto"' + (online.auto ? ' checked' : '') + '> Segarkan otomatis (30 detik)</label>' +
