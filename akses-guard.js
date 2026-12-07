@@ -347,13 +347,49 @@
   function kirimDetak() {
     if (document.hidden) return;
     if (window.PdpLihat && PdpLihat.aktif()) return;
-    var kunci = 'pdp_online_terakhir', skrg = Date.now();
+    var kunci = 'pdp_online_terakhir', kunciHal = 'pdp_online_halaman', skrg = Date.now(), hal = berkasSekarang();
     try {
-      if (skrg - Number(localStorage.getItem(kunci) || 0) < 45000) return; // beberapa tab: cukup satu detak
+      // beberapa tab: cukup satu detak per 45 dtk, kecuali pindah ke halaman lain (agar kunjungan terhitung)
+      if (skrg - Number(localStorage.getItem(kunci) || 0) < 45000 && localStorage.getItem(kunciHal) === hal) return;
       localStorage.setItem(kunci, String(skrg));
+      localStorage.setItem(kunciHal, hal);
     } catch (e) { /* abaikan */ }
     try { supabaseClient.rpc('online_ping', { p_halaman: berkasSekarang() }).then(function () {}, function () {}); } catch (e) { /* abaikan */ }
   }
+  // ---------- KLIK APLIKASI LINK LUAR ----------
+  // Aplikasi di hosting lain tidak bisa mengirim detak, jadi klik pada kartu/menunya dihitung
+  // (migrasi_klik_aplikasi_luar.sql -> developer.html, Dashboard). Admin & developer tidak dicatat
+  // (dicek juga di server). Hanya kode aplikasi yang dikirim, tanpa isi data.
+  var KLIK_LUAR = [
+    { kode: 'gurumalas',         cocok: 'shohibularham-28.github.io/gurumalas' },
+    { kode: 'rekap-fingerprint', cocok: 'wima15.github.io/rekap-presensi' },
+    { kode: 'rpp-maker',         cocok: 'wima15.github.io/rpp-maker', sso: 'rpp' },
+    { kode: 'asesmen',           cocok: 'smkwima.github.io/cbtwima',  sso: 'ujian' }
+  ];
+  var klikLuarTerpasang = false, klikLuarTerakhir = {};
+  function pasangKlikLuar() {
+    if (klikLuarTerpasang) return;
+    klikLuarTerpasang = true;
+    document.addEventListener('click', function (e) {
+      try {
+        if (window.PdpLihat && PdpLihat.aktif()) return;
+        var a = e.target && e.target.closest ? e.target.closest('a') : null;
+        if (!a) return;
+        var href = (a.getAttribute('href') || '').toLowerCase(), sso = a.getAttribute('data-sso') || '';
+        var kode = null;
+        for (var i = 0; i < KLIK_LUAR.length; i++) {
+          var k = KLIK_LUAR[i];
+          if ((sso && k.sso === sso) || href.indexOf(k.cocok) >= 0) { kode = k.kode; break; }
+        }
+        if (!kode) return;
+        var skrg = Date.now();
+        if (skrg - (klikLuarTerakhir[kode] || 0) < 3000) return; // abaikan klik ganda beruntun
+        klikLuarTerakhir[kode] = skrg;
+        supabaseClient.rpc('catat_klik_aplikasi', { p_kode: kode }).then(function () {}, function () {});
+      } catch (err) { /* abaikan */ }
+    }, true);
+  }
+
   async function mulaiOnline(d) {
     if (timerOnline) return;
     if (d && (d.peran === 'admin' || d.peran === 'developer')) return;
@@ -362,6 +398,7 @@
       if (!ses.data || !ses.data.session) return;
     } catch (e) { return; }
     kirimDetak();
+    pasangKlikLuar();
     timerOnline = setInterval(kirimDetak, 60000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) kirimDetak(); });
   }
