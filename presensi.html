@@ -773,7 +773,8 @@ async function rekap() {
     const d = $("#d").value; if (!d) return toast("Pilih tanggal dulu.", true);
     let pg, pr, urls = {}, hari = { tipe: "biasa" }, ijinList = [], ijinOk = true, tugasList = [];
     try {
-      const [prof, rk] = await Promise.all([sb.from("profiles").select("id,kode_mesin,nama").in("role", ["guru", "staf"]).order("nama"), api("rekap", { tanggal: d })]);
+      const prof = await sb.from("profiles").select("id,kode_mesin,nama,role").in("role", ["guru", "staf"]).order("nama");
+      const rk = await api("rekap", { tanggal: d, pegawai: (prof.data || []).map(x => ({ id: x.id, role: x.role })) });
       if (prof.error) throw new Error("Gagal membaca data pegawai e-Rapor: " + prof.error.message);
       pg = prof.data; pr = rk.log; urls = rk.urls; hari = rk.hari; ijinList = rk.ijin || []; ijinOk = rk.ijin_ok; tugasList = rk.tugas || [];
     } catch (e) { return toast("Gagal memuat rekap: " + e.message, true); }
