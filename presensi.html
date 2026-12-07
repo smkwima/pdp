@@ -845,7 +845,7 @@ async function jadwal() {
       nReg ? `Terpasang: ${esc(A.file_reguler || "jadwal")} · ${nReg} pegawai terjadwal` : "Belum ada jadwal reguler.", nReg, nReg) +
     kartu(2, "file-pen", "Acuan 2 · Jadwal tes", "Format sama dengan acuan 1, tetapi kolomnya ruang (pengawas tes). Tanggal berlakunya diatur di menu Pengaturan.",
       nTes ? `Terpasang: ${esc(A.file_tes || "jadwal tes")} · ${nTes} guru terjadwal` : "Belum ada jadwal tes (opsional).", nTes, nTes) +
-    `<section class="task-section">${kepala("moon", "Acuan 3 · Pasca tes", "Tanpa berkas. Hari dan orang yang terjadwal sama dengan jadwal reguler; hanya jam masuk dan pulangnya diganti jam kerja pasca tes.")}<div class="task-section__body">
+    `<section class="task-section">${kepala("moon", "Acuan 3 · Pasca tes", "Tanpa berkas. Berlaku untuk semua guru dan staf pada hari kerja (Senin–Sabtu sesuai jam staf), dan menggantikan jadwal reguler selama tanggalnya berlaku.")}<div class="task-section__body">
       <p class="ps-state ${P.pasca.dari && P.pasca.sampai ? "ok" : "mut"}">${P.pasca.dari && P.pasca.sampai ? `Jam ${P.pasca.masuk}–${P.pasca.pulang}, berlaku ${tglIdn(P.pasca.dari)} s.d. ${tglIdn(P.pasca.sampai)}` : "Belum diaktifkan (isi tanggal di Pengaturan)."}</p>
       <div class="ps-actions"><button class="btn-small" id="gop">Atur jam &amp; tanggal <i data-lucide="arrow-right"></i></button></div></div></section>` +
     kartu(4, "shield-check", "Acuan 4 · Jadwal piket", "File .xlsx: kolom per hari (SENIN … SABTU) berisi nama atau kode mesin, atau baris per hari. Dipakai pada rentang libur semester (diatur di Pengaturan).",
@@ -1083,7 +1083,7 @@ async function atur() {
     <p class="mut" id="stn" style="margin:0 0 10px"></p>
     <div class="ps-inline"><input type="search" id="stq" placeholder="Cari nama guru" aria-label="Cari nama guru"><button class="btn-small" id="stclr">Hapus semua centang</button></div>
     <div class="ps-checklist" id="stl"></div><p class="ps-hint" id="sfn"></p></div></section>
-  <section class="task-section">${kepala("calendar-range", "Acuan jadwal tambahan", "Tanggal acuan 2, 3, dan 4 tidak boleh bertabrakan. Tanggal yang tidak diisi memakai jadwal reguler.")}<div class="task-section__body">
+  <section class="task-section">${kepala("calendar-range", "Acuan jadwal tambahan", "Tanggal acuan 2, 3, dan 4 tidak boleh bertabrakan. Selama tanggal sebuah acuan berlaku, acuan itu menggantikan jadwal reguler; di luar tanggal tersebut memakai jadwal reguler.")}<div class="task-section__body">
     <div class="ps-notice ps-notice--bad" id="bt" hidden style="margin-bottom:14px"></div>
     <div class="form-section-title">Acuan 2 · Tes</div>${tgl2("a2f", "Berlaku mulai", P.tes.dari, "a2t", "Sampai", P.tes.sampai)}
     <p class="ps-hint">Pada rentang ini guru memakai jadwal tes (guru yang tidak ada di jadwal tes dianggap tidak punya jadwal). Staf tetap memakai jam staf.</p>
