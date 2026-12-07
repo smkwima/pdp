@@ -222,14 +222,32 @@ function efektif(c: Ctx, id: string, role: string, rows: Jd[], tanggal: string, 
     const h = tes.find((r) => r.hari === hari);
     const guru = tes.length > 0 || reg.length > 0 || role === "guru";
     ex = h ? dari(h, "Tes") : (guru && !stf) ? null : stafEx;
-  } else if (md === "pasca") {
-    // Pasca tes menutup jadwal reguler: berlaku untuk SEMUA guru dan staf pada hari kerja (hari yang jam stafnya terisi),
-    // tidak bergantung pada jadwal reguler (jam mengajar) maupun tugas tambahan.
-    ex = (role === "guru" || role === "staf" || stf) && stafEx ? { masuk: c.peng.pasca.masuk, pulang: c.peng.pasca.pulang, sumber: "Pasca tes" } : null;
   } else {
+    // Reguler, atau Pasca tes: siapa dan hari apa yang terjadwal sama dengan reguler (guru yang punya jam mengajar pada hari itu,
+    // staf, dan guru bertugas tambahan staf); pada pasca tes hanya jam masuk dan pulangnya diganti jam pasca tes.
     ex = stf ? stafEx : reg.length ? dari(reg.find((r) => r.hari === hari), "Reguler") : (role === "guru" ? null : stafEx);
+    if (ex && md === "pasca") ex = { masuk: c.peng.pasca.masuk, pulang: c.peng.pasca.pulang, sumber: "Pasca tes" };
   }
   return ex ? { tipe: "kerja", ...ex, mode: md } : { tipe: "tanpa", mode: md };
+}
+// Status datang/pulang dihitung ULANG dari jam absen tersimpan + jadwal yang berlaku sekarang (bukan dari kolom status saat absen),
+// sehingga rekap ikut berubah bila jadwal acuan (tes/pasca tes/piket), libur, atau force majeure diatur belakangan.
+// Aturan sama dengan saat absen: terlambat bila lewat jam masuk + toleransi (s.d. detik ke-59 menit toleransi); pulang cepat bila sebelum jam pulang.
+function statusHitung(ef: Ef, jenis: "datang" | "pulang", jamLog: string, tol: number): string {
+  if (ef.tipe !== "kerja") return "";
+  if (jenis === "datang") return detik(jamLog) > detik(ef.masuk!) + tol * 60 + 59 ? "terlambat" : "tepat waktu";
+  return detik(jamLog) < detik(ef.pulang!) ? "pulang cepat" : "tepat waktu";
+}
+// Segarkan kolom status pada daftar log (tampilan harian/riwayat) dengan jadwal yang berlaku sekarang.
+// peran: id pegawai -> role (bila tidak diketahui dianggap guru). Log Tugas Luar tidak diubah.
+// deno-lint-ignore no-explicit-any
+function segarkanStatus(c: Ctx, tol: number, logs: any[], jadwal: Map<string, Jd[]>, peran: (id: string) => string) {
+  for (const l of logs) {
+    if (l.jenis !== "datang" && l.jenis !== "pulang") continue;
+    const id = String(l.pegawai_id), ef = efektif(c, id, peran(id), jadwal.get(id.toLowerCase()) ?? [], l.tanggal, hariDari(l.tanggal));
+    l.status = ef.tipe !== "kerja" ? "tanpa jadwal" : statusHitung(ef, l.jenis, wib(new Date(l.diambil_at ?? l.waktu)).jam, tol);
+  }
+  return logs;
 }
 async function jadwalSaya(id: string) {
   return ok(await db.from("presensi_jadwal").select("pegawai_id,jenis,hari,jam_masuk,jam_pulang,jp,kelas").eq("pegawai_id", id)) as Jd[];
@@ -331,7 +349,8 @@ Deno.serve(async (req) => {
           db.from("presensi_tugas").select("*").eq("pegawai_id", me.id).eq("tanggal", w.tanggal).limit(1),
         ]);
         const ef = efektif(ctx, me.id, me.role!, rows, w.tanggal, w.hari), tg = (ok(tgs) as Tg[])[0];
-        return json({ tanggal: w.tanggal, jam: w.jam, hari: w.hari, ef, log: ok(log), ijin: ijinSaya(ij, me.kode_mesin), tugas: tg ? tgOut(tg, ef) : null });
+        const tolHi = Number((await lokasi()).toleransi_menit) || 0;
+        return json({ tanggal: w.tanggal, jam: w.jam, hari: w.hari, ef, log: segarkanStatus(ctx, tolHi, ok(log), new Map([[me.id.toLowerCase(), rows]]), () => me.role!), ijin: ijinSaya(ij, me.kode_mesin), tugas: tg ? tgOut(tg, ef) : null });
       }
 
       case "absen": { // validasi radius, status, simpan foto + log — semua di server
@@ -457,8 +476,11 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
 
-      case "riwayat":
-        return json({ log: ok(await db.from("presensi_log").select("*").eq("pegawai_id", me.id).order("waktu", { ascending: false }).limit(60)) });
+      case "riwayat": {
+        const [ctx, rows, tol] = await Promise.all([muatCtx(), jadwalSaya(me.id), lokasi()]);
+        const lg = ok(await db.from("presensi_log").select("*").eq("pegawai_id", me.id).order("waktu", { ascending: false }).limit(60));
+        return json({ log: segarkanStatus(ctx, Number(tol.toleransi_menit) || 0, lg, new Map([[me.id.toLowerCase(), rows]]), () => me.role!) });
+      }
 
       case "bulanan": { // data presensi satu bulan: tanggal, datang, pulang, keterangan + detail Tugas Luar.
         // Milik sendiri; admin & kepala sekolah boleh melihat pegawai lain lewat body.pegawai_id (baca-saja).
@@ -472,6 +494,7 @@ Deno.serve(async (req) => {
         if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(bln) || bln < "2000-01") throw new Tolak("Bulan tidak valid");
         const jml = new Date(Date.UTC(+bln.slice(0, 4), +bln.slice(5, 7), 0)).getUTCDate();
         const dari = `${bln}-01`, sampai = `${bln}-${String(jml).padStart(2, "0")}`, w = wib();
+        const tolMenit = Number((await lokasi()).toleransi_menit) || 0;
         const [ctx, jd, logs, tgs, ij] = await Promise.all([
           muatCtx(), jadwalSaya(tgt.id),
           db.from("presensi_log").select("tanggal,jenis,status,waktu,diambil_at,foto_path,lat,lng,akurasi_m").eq("pegawai_id", tgt.id).gte("tanggal", dari).lte("tanggal", sampai).limit(500),
@@ -493,7 +516,7 @@ Deno.serve(async (req) => {
           else if (th.tipe === "fm") { r.jenis = "fm"; r.info = th.ket ? `Force Majeure (${th.ket})` : "Force Majeure"; if (!d && !p && !tl) { rows.push(r); continue; } }
           // belum waktunya pulang (hari ini) tidak dihitung "tanpa absen pulang"
           const lewat = t < w.tanggal || (ef.tipe === "kerja" && w.jam.slice(0, 5) > ef.pulang!);
-          const telat = d?.status === "terlambat", tap = !!d && !p && lewat;
+          const telat = !!d && statusHitung(ef, "datang", wib(new Date(d.diambil_at ?? d.waktu)).jam, tolMenit) === "terlambat", tap = !!d && !p && lewat;
           if (d || p || tl) {
             r.kode = telat && tap ? "TTAP" : telat ? "T" : tap ? "TAP" : tl && !d ? "TL" : "";
             if (!r.kode && tl && d) r.kode = "TL";
@@ -524,7 +547,14 @@ Deno.serve(async (req) => {
         butuhAdminAtauKepsek(me);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body.tanggal))) throw new Tolak("Tanggal tidak valid");
         const log = ok(await db.from("presensi_log").select("*").eq("tanggal", body.tanggal));
-        const hariInfo = tipeHari(await muatCtx(), body.tanggal);
+        const ctxR = await muatCtx(), hariInfo = tipeHari(ctxR, body.tanggal);
+        { // status datang/pulang dihitung ulang dengan jadwal yang berlaku sekarang (peran dari body.pegawai, bawaan guru)
+          const perR = new Map<string, Jd[]>(), roleR = new Map<string, string>();
+          for (const r of await semuaJadwal()) (perR.get(r.pegawai_id.toLowerCase()) ?? perR.set(r.pegawai_id.toLowerCase(), []).get(r.pegawai_id.toLowerCase())!).push(r);
+          // deno-lint-ignore no-explicit-any
+          for (const x of (Array.isArray(body.pegawai) ? body.pegawai : []).slice(0, 800) as any[]) if (UUID.test(String(x?.id)) && PEGAWAI.includes(x?.role)) roleR.set(String(x.id).toLowerCase(), x.role);
+          segarkanStatus(ctxR, Number((await lokasi()).toleransi_menit) || 0, log, perR, (id) => roleR.get(id.toLowerCase()) ?? "guru");
+        }
         const paths = log.map((x: { foto_path: string | null }) => x.foto_path).filter(Boolean).slice(0, 600) as string[];
         const ij = await ijinPada(body.tanggal);
         const tgs = ok(await db.from("presensi_tugas").select("*").eq("tanggal", body.tanggal).limit(1000)) as Tg[];
@@ -548,6 +578,7 @@ Deno.serve(async (req) => {
         const peg = pimpinan
           ? (Array.isArray(body.pegawai) ? body.pegawai : []).slice(0, 800).filter((x: any) => UUID.test(String(x?.id)) && PEGAWAI.includes(x?.role))
           : [{ id: me.id, role: me.role!, kode_mesin: me.kode_mesin }];
+        const tolMenit = Number((await lokasi()).toleransi_menit) || 0;
         const [ctx, jd, ij] = await Promise.all([muatCtx(), pimpinan ? semuaJadwal() : jadwalSaya(me.id), ijinBulan(dari, sampai)]);
         const per = new Map<string, Jd[]>();
         for (const r of jd) (per.get(r.pegawai_id) ?? per.set(r.pegawai_id, []).get(r.pegawai_id)!).push(r);
@@ -584,11 +615,11 @@ Deno.serve(async (req) => {
             // belum waktunya pulang (hari ini) tidak dihitung kurang absen pulang / tanpa keterangan
             const lewat = t < w.tanggal || (ef.tipe === "kerja" && w.jam.slice(0, 5) > ef.pulang!);
             if (ef.tipe === "kerja") o.kerja++;
-            if (d?.status === "terlambat") { // menit dihitung dari jam masuk jadwal (bukan dari akhir toleransi)
+            if (d && statusHitung(ef, "datang", jamLog(d), tolMenit) === "terlambat") { // menit dihitung dari jam masuk jadwal (bukan dari akhir toleransi)
               o.telat++;
               if (ef.tipe === "kerja") o.menit_telat += Math.max(0, Math.floor((detik(jamLog(d)) - detik(ef.masuk!)) / 60));
             }
-            if (pl?.status === "pulang cepat") {
+            if (pl && statusHitung(ef, "pulang", jamLog(pl), tolMenit) === "pulang cepat") {
               o.pulang_awal++;
               if (ef.tipe === "kerja") o.menit_pulang_awal += Math.max(0, Math.floor((detik(ef.pulang!) - detik(jamLog(pl))) / 60));
             }
