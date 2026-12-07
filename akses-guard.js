@@ -340,7 +340,7 @@
 
   // ---------- DETAK ONLINE ----------
   // Mengirim "saya masih membuka portal" tiap ~60 detik selama tab terlihat, supaya developer bisa
-  // melihat siapa yang sedang online (developer.html -> Pengguna Online). Admin tidak
+  // melihat siapa yang sedang online (developer.html -> Pengguna Online). Admin & developer tidak
   // dikirim. Mode "Lihat sebagai" tidak ikut: permintaannya diblokir supabase-client.js, jadi
   // akun yang sedang dilihat developer tidak tampil online karenanya.
   var timerOnline = null;
@@ -356,7 +356,7 @@
   }
   async function mulaiOnline(d) {
     if (timerOnline) return;
-    if (d && d.peran === 'admin') return;
+    if (d && (d.peran === 'admin' || d.peran === 'developer')) return;
     try {
       var ses = await supabaseClient.auth.getSession();
       if (!ses.data || !ses.data.session) return;

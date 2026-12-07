@@ -11,8 +11,7 @@
 --  - Daftar yang online diambil dari tabel pengguna_online (detak dari akses-guard.js).
 -- =====================================================================
 
--- 0. Developer ikut dicatat online (hanya admin yang tidak). Tab "Pengguna Online"
---    di developer tetap tidak menampilkan admin maupun developer.
+-- 0. Admin dan developer TIDAK dicatat online (tidak muncul di daftar online mana pun).
 create or replace function public.online_ping(p_halaman text default null)
 returns void
 language plpgsql
@@ -27,7 +26,7 @@ begin
 
   select p.role::text into v_peran from public.profiles p where p.id = v_uid;
 
-  if v_peran = 'admin' then
+  if v_peran in ('admin', 'developer') then
     delete from public.pengguna_online where user_id = v_uid;
     return;
   end if;
@@ -41,6 +40,11 @@ end;
 $$;
 revoke all on function public.online_ping(text) from public, anon;
 grant execute on function public.online_ping(text) to authenticated;
+
+-- Bersihkan sisa catatan online milik developer/admin yang sudah terlanjur ada.
+delete from public.pengguna_online o
+using public.profiles p
+where p.id = o.user_id and p.role::text in ('admin', 'developer');
 
 -- 1. Siapa yang boleh ikut obrolan
 create or replace function public.obrolan_boleh()
