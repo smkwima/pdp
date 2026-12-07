@@ -338,6 +338,34 @@
     document.addEventListener('visibilitychange', function () { if (!document.hidden) segarkanPengumuman(); });
   }
 
+  // ---------- DETAK ONLINE ----------
+  // Mengirim "saya masih membuka portal" tiap ~60 detik selama tab terlihat, supaya developer bisa
+  // melihat siapa yang sedang online (developer.html -> Pengguna Online). Admin & developer tidak
+  // dikirim. Mode "Lihat sebagai" tidak ikut: permintaannya diblokir supabase-client.js, jadi
+  // akun yang sedang dilihat developer tidak tampil online karenanya.
+  var timerOnline = null;
+  function kirimDetak() {
+    if (document.hidden) return;
+    if (window.PdpLihat && PdpLihat.aktif()) return;
+    var kunci = 'pdp_online_terakhir', skrg = Date.now();
+    try {
+      if (skrg - Number(localStorage.getItem(kunci) || 0) < 45000) return; // beberapa tab: cukup satu detak
+      localStorage.setItem(kunci, String(skrg));
+    } catch (e) { /* abaikan */ }
+    try { supabaseClient.rpc('online_ping', { p_halaman: berkasSekarang() }).then(function () {}, function () {}); } catch (e) { /* abaikan */ }
+  }
+  async function mulaiOnline(d) {
+    if (timerOnline) return;
+    if (d && (d.peran === 'admin' || d.peran === 'developer')) return;
+    try {
+      var ses = await supabaseClient.auth.getSession();
+      if (!ses.data || !ses.data.session) return;
+    } catch (e) { return; }
+    kirimDetak();
+    timerOnline = setInterval(kirimDetak, 60000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) kirimDetak(); });
+  }
+
   async function jaga() {
     var berkas = berkasSekarang();
     var kode = KODE_DARI_BERKAS[berkas];
@@ -347,6 +375,7 @@
     var aman = setTimeout(function () { document.documentElement.style.visibility = ''; }, 4000);
     try {
       var d = await muat();
+      mulaiOnline(d);
       var developer = d.peran === 'developer';
       if (d.sistem && d.sistem.pemeliharaan_aktif && !developer) { tampilkanPemeliharaan(d.sistem); return; }
       var info = kode && d.kunci[kode];

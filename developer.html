@@ -129,6 +129,7 @@
       <a href="#pemeliharaan" data-tab="pemeliharaan" class="menu-item"><i data-lucide="wrench" class="menu-icon"></i><span class="menu-item__title">Pemeliharaan &amp; Pengumuman</span></a>
       <a href="#kesehatan" data-tab="kesehatan" class="menu-item"><i data-lucide="activity" class="menu-icon"></i><span class="menu-item__title">Kesehatan Sistem</span></a>
       <a href="#akun" data-tab="akun" class="menu-item"><i data-lucide="users" class="menu-icon"></i><span class="menu-item__title">Manajemen Akun</span></a>
+      <a href="#online" data-tab="online" class="menu-item"><i data-lucide="radio" class="menu-icon"></i><span class="menu-item__title">Pengguna Online</span></a>
       <a href="log-admin.html" class="menu-item"><i data-lucide="history" class="menu-icon"></i><span class="menu-item__title">Log Aktivitas</span></a>
     </nav>
 
@@ -900,12 +901,114 @@
     muatRiwayat();
   }
 
+  // ---------- TAB: Pengguna Online ----------
+  // Data dari fungsi dev_pengguna_online (migrasi_pengguna_online.sql). Admin & developer tidak pernah tercatat.
+  // Dianggap online bila detak terakhir < 3 menit lalu; daftar disegarkan otomatis tiap 30 detik.
+  var ONLINE_MENIT = 3;
+  var ONLINE_URUT = ['guru', 'kepsek', 'staf', 'pengawas', 'siswa', 'tanpa-profil'];
+  var HALAMAN_NAMA = {
+    'portal.html': 'Beranda portal', 'siswa.html': 'Portal siswa', 'guru.html': 'E-Rapor', 'admin.html': 'E-Rapor',
+    'bukuinduk-guru.html': 'Buku Induk', 'bukuinduk-admin.html': 'Buku Induk', 'pkl.html': 'Nilai PKL',
+    'presensi.html': 'Presensi Online', 'presensi-siswa.html': 'Presensi Siswa', 'ijin.html': 'Ijin & Dinas Luar',
+    'kinerja.html': 'Kinerja Guru', 'supervisi.html': 'Supervisi', 'supervisi-admin.html': 'Supervisi',
+    'penilaian-rekan.html': 'Penilaian Rekan', 'pelanggaran.html': 'Catatan Pelanggaran', 'pengaduan.html': 'Pengaduan',
+    'catatan-pengawas.html': 'Catatan Pengawas', 'disiplin.html': 'Rekap Kedisiplinan', 'guru-penugasan.html': 'Penugasan',
+    'penugasan-admin.html': 'Penugasan', 'penyusun-soal.html': 'Penyusun Soal', 'predikat-guru.html': 'Predikat Guru',
+    'riwayat-pengingat.html': 'Riwayat Pengingat'
+  };
+  var online = { cari: '', peran: '', auto: true, baris: [], waktu: null, galat: '' };
+
+  function selisihTeks(iso) {
+    var d = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    if (d < 10) return 'Baru saja';
+    if (d < 60) return d + ' detik lalu';
+    return Math.floor(d / 60) + ' menit lalu';
+  }
+
+  async function muatOnline() {
+    var r = await supabaseClient.rpc('dev_pengguna_online', { p_menit: ONLINE_MENIT });
+    if (r.error) {
+      online.galat = /dev_pengguna_online|does not exist|schema cache/i.test(r.error.message)
+        ? 'Fungsi belum ada. Jalankan migrasi_pengguna_online.sql di Supabase SQL Editor, lalu muat ulang halaman ini.'
+        : r.error.message;
+      return;
+    }
+    online.galat = '';
+    online.baris = r.data || [];
+    online.waktu = new Date();
+  }
+
+  function gambarOnline() {
+    var ringkas = document.getElementById('olRingkas'), wadah = document.getElementById('olTabel'), meta = document.getElementById('olMeta');
+    if (!ringkas || !wadah) return;
+    if (online.galat) {
+      ringkas.innerHTML = '';
+      wadah.innerHTML = '<div class="panel-note">' + esc(online.galat) + '</div>';
+      return;
+    }
+    var hitung = {};
+    online.baris.forEach(function (b) { hitung[b.peran] = (hitung[b.peran] || 0) + 1; });
+    ringkas.innerHTML = '<div class="dv-card"><div class="dv-big">' + fmtAngka(online.baris.length) + '</div><div class="dv-sub"><span class="dv-dot ok"></span>Online sekarang</div></div>' +
+      ONLINE_URUT.filter(function (p) { return hitung[p]; }).map(function (p) {
+        return '<div class="dv-card"><div class="dv-big">' + fmtAngka(hitung[p]) + '</div><div class="dv-sub">' + esc(PERAN_LABEL[p] || p) + '</div></div>';
+      }).join('');
+
+    var q = online.cari.toLowerCase();
+    var tampil = online.baris.filter(function (b) {
+      if (online.peran && b.peran !== online.peran) return false;
+      return !q || (b.nama || '').toLowerCase().indexOf(q) >= 0 || (b.identitas || '').toLowerCase().indexOf(q) >= 0;
+    });
+    if (!tampil.length) {
+      wadah.innerHTML = '<div class="panel-note">' + (online.baris.length ? 'Tidak ada yang cocok dengan pencarian.' : 'Tidak ada pengguna yang online saat ini.') + '</div>';
+    } else {
+      wadah.innerHTML = '<div class="dv-scroll"><table class="dv-tbl"><thead><tr><th>Nama</th><th>Peran</th><th>Sedang membuka</th><th>Aktif terakhir</th></tr></thead><tbody>' +
+        tampil.map(function (b) {
+          var hal = HALAMAN_NAMA[b.halaman] || b.halaman || '-';
+          return '<tr><td><span class="dv-dot ok"></span>' + esc(b.nama) + '<div class="dv-sub">' + esc(b.identitas || '') + '</div></td>' +
+            '<td><span class="dv-badge dv-badge--' + esc(b.peran) + '">' + esc(PERAN_LABEL[b.peran] || b.peran) + '</span></td>' +
+            '<td>' + esc(hal) + '</td><td title="' + esc(waktuLengkap(b.terakhir_aktif)) + '">' + esc(selisihTeks(b.terakhir_aktif)) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    if (meta) meta.textContent = 'Menampilkan ' + tampil.length + ' dari ' + online.baris.length + ' pengguna online · diperbarui ' + (online.waktu ? online.waktu.toLocaleTimeString('id-ID') : '-');
+  }
+
+  async function segarkanOnline() {
+    await muatOnline();
+    gambarOnline();
+  }
+
+  async function renderOnline() {
+    var opsiPeran = '<option value="">Semua peran</option>' + ONLINE_URUT.filter(function (p) { return p !== 'tanpa-profil'; }).map(function (p) {
+      return '<option value="' + p + '"' + (online.peran === p ? ' selected' : '') + '>' + esc(PERAN_LABEL[p]) + '</option>';
+    }).join('');
+    content.innerHTML =
+      '<div class="panel-head"><div><div class="panel-head__title">Pengguna Online</div>' +
+      '<div class="panel-head__desc">Daftar pengguna yang sedang membuka portal (aktif dalam ' + ONLINE_MENIT + ' menit terakhir). Admin dan developer tidak dicatat dan tidak tampil di sini. Pengguna yang menutup tab atau berpindah aplikasi di HP akan hilang dari daftar dalam beberapa menit.</div></div></div>' +
+      '<div class="dv-grid" id="olRingkas"></div>' +
+      '<div class="dv-filter"><input type="search" id="olCari" placeholder="Cari nama, email, atau NIS..." value="' + esc(online.cari) + '" aria-label="Cari pengguna online"><select id="olPeran" aria-label="Filter peran">' + opsiPeran + '</select>' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#475569;"><input type="checkbox" id="olAuto"' + (online.auto ? ' checked' : '') + '> Segarkan otomatis (30 detik)</label>' +
+      '<button type="button" class="dv-btn dv-btn--ghost dv-btn--sm" id="olSegar">Segarkan</button></div>' +
+      '<div class="dv-card"><div id="olTabel"><div class="dv-sub">Memuat...</div></div><div class="dv-pager"><span id="olMeta"></span></div></div>';
+
+    document.getElementById('olCari').addEventListener('input', function (e) { online.cari = e.target.value.trim(); gambarOnline(); });
+    document.getElementById('olPeran').addEventListener('change', function (e) { online.peran = e.target.value; gambarOnline(); });
+    document.getElementById('olSegar').addEventListener('click', segarkanOnline);
+    document.getElementById('olAuto').addEventListener('change', function (e) {
+      online.auto = e.target.checked;
+      clearInterval(kesehatanTimer);
+      if (online.auto) kesehatanTimer = setInterval(segarkanOnline, 30000);
+    });
+    await segarkanOnline();
+    if (online.auto) kesehatanTimer = setInterval(segarkanOnline, 30000); // bukaTab() menghentikannya saat pindah tab
+  }
+
   // ---------- Navigasi tab ----------
   var TAB = {
     kunci:        { judul: 'Akses Aplikasi',            meta: 'Kunci atau buka aplikasi untuk semua pengguna', render: renderKunci },
     role:         { judul: 'Tampil per Role',          meta: 'Tampilkan atau sembunyikan aplikasi untuk role tertentu', render: renderRole },
     pemeliharaan: { judul: 'Pemeliharaan & Pengumuman', meta: 'Tutup seluruh portal atau umumkan sesuatu ke pengguna', render: renderPemeliharaan },
     akun:         { judul: 'Manajemen Akun',          meta: 'Kelola akun pengguna dan lihat portal sebagai mereka', render: renderAkun },
+    online:       { judul: 'Pengguna Online',         meta: 'Siapa saja yang sedang membuka portal (selain admin dan developer)', render: renderOnline },
     kesehatan:    { judul: 'Kesehatan Sistem',          meta: 'Pantau koneksi, kapasitas, dan Edge Function', render: renderKesehatan }
   };
   async function bukaTab() {

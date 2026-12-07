@@ -129,7 +129,8 @@ var supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KE
   // Tombol "Keluar" di halaman mana pun hanya mengakhiri mode ini (bukan mengeluarkan pengguna asli).
   supabaseClient.auth.signOut = function (opsi) {
     if (PdpLihat.aktif()) { PdpLihat.akhiri(); return new Promise(function () { /* halaman sedang berpindah */ }); }
-    return signOutAsli(opsi);
+    // Tandai offline lebih dulu (gagal pun tidak masalah: otomatis offline dalam 3 menit).
+    return Promise.resolve(supabaseClient.rpc("online_keluar")).then(function () {}, function () {}).then(function () { return signOutAsli(opsi); });
   };
 
   function pasangBanner() {
