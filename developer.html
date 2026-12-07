@@ -24,7 +24,7 @@
 <script src="pwa-offline.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js?v=3"></script>
-<script src="akses-guard.js?v=8"></script>
+<script src="akses-guard.js?v=9"></script>
 <script src="mobile.js?v=2" defer></script>
 <style>
   .ak-row { display:grid; grid-template-columns: 220px 1fr; gap:14px; align-items:center; padding:14px 16px; background:#fff; border:1px solid #e2e8f0; border-radius:12px; margin-bottom:10px; }
@@ -129,6 +129,15 @@
   .dash-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .dash-chip { font-size:12px; background:#f1f5f9; color:#334155; border-radius:999px; padding:3px 10px; }
   .dash-chip b { color:#0f172a; }
+  .pop-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:18px; }
+  .pop-row { display:grid; grid-template-columns:22px 1fr auto; gap:4px 10px; align-items:center; padding:7px 0; border-bottom:1px solid #f1f5f9; }
+  .pop-row:last-child { border-bottom:0; }
+  .pop-no { font-size:12px; font-weight:700; color:#94a3b8; }
+  .pop-nama { font-size:13.5px; font-weight:600; color:#0f172a; }
+  .pop-ang { font-size:12px; color:#475569; text-align:right; white-space:nowrap; }
+  .pop-bar { grid-column:2 / 4; height:6px; background:#f1f5f9; border-radius:999px; overflow:hidden; }
+  .pop-bar > i { display:block; height:100%; background:#1d4ed8; border-radius:999px; }
+  .pop-bar.staf > i { background:#6d28d9; }
   @media (max-width: 640px) { .ak-row { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -1053,11 +1062,57 @@
       '</div></div>';
   }
 
+  // Peringkat aplikasi/halaman paling sering dibuka guru & staf (migrasi_halaman_populer.sql)
+  var popHari = 30;
+  var HALAMAN_ABAIKAN = { 'index.html': 1, 'offline.html': 1 };
+  function namaHalaman(b) { return (typeof HALAMAN_NAMA !== 'undefined' && HALAMAN_NAMA[b]) || b.replace(/\.html$/, ''); }
+  function menitTeks(m) { m = Number(m) || 0; return m >= 60 ? (m / 60).toFixed(1).replace('.', ',') + ' jam' : m + ' mnt'; }
+  async function gambarPopuler() {
+    var wadah = document.getElementById('popIsi');
+    if (!wadah) return;
+    var r = await supabaseClient.rpc('dev_halaman_populer', { p_hari: popHari, p_peran: ['guru', 'staf'] });
+    if (!document.getElementById('popIsi')) return;
+    if (r.error) {
+      wadah.innerHTML = '<div class="dash-err">' + (/dev_halaman_populer|does not exist|schema cache/i.test(r.error.message)
+        ? 'Fungsi belum ada. Jalankan <code>migrasi_halaman_populer.sql</code> di Supabase SQL Editor, lalu muat ulang halaman ini.'
+        : esc(r.error.message)) + '</div>';
+      return;
+    }
+    // satukan halaman yang sama-sama "E-Rapor" (guru.html & admin.html) dalam satu nama
+    var per = { guru: {}, staf: {} };
+    (r.data || []).forEach(function (b) {
+      if (HALAMAN_ABAIKAN[b.halaman] || !per[b.peran]) return;
+      var n = namaHalaman(b.halaman), x = per[b.peran][n] || (per[b.peran][n] = { pengguna: 0, menit: 0 });
+      x.pengguna = Math.max(x.pengguna, Number(b.pengguna) || 0); // pendekatan: orang yang sama bisa membuka beberapa halaman satu aplikasi
+      x.menit += Number(b.menit) || 0;
+    });
+    function kolom(peran, judul) {
+      var arr = Object.keys(per[peran]).map(function (k) { return { n: k, p: per[peran][k].pengguna, m: per[peran][k].menit }; })
+        .sort(function (a, b) { return b.m - a.m; }).slice(0, 8);
+      var maks = arr.length ? arr[0].m : 1;
+      return '<div><div class="dv-sub" style="font-weight:700;color:#0f172a;margin-bottom:4px;">' + judul + '</div>' +
+        (arr.length ? arr.map(function (x, i) {
+          return '<div class="pop-row"><span class="pop-no">' + (i + 1) + '</span><span class="pop-nama">' + esc(x.n) + '</span>' +
+            '<span class="pop-ang"><b>' + fmtAngka(x.p) + '</b> orang · ' + menitTeks(x.m) + '</span>' +
+            '<div class="pop-bar ' + peran + '"><i style="width:' + Math.max(3, Math.round(x.m / maks * 100)) + '%"></i></div></div>';
+        }).join('') : '<div class="dv-sub">Belum ada data. Data mulai terkumpul setelah migrasi dan akses-guard.js baru terpasang.</div>') + '</div>';
+    }
+    wadah.innerHTML = '<div class="pop-grid">' + kolom('guru', 'Guru') + kolom('staf', 'Staf') + '</div>';
+  }
+  function kartuPopuler() {
+    return '<div class="dv-card"><div class="dash-db__head"><h3>Aplikasi paling sering dikunjungi</h3>' +
+      '<select id="popHari" aria-label="Rentang waktu"><option value="7"' + (popHari === 7 ? ' selected' : '') + '>7 hari terakhir</option><option value="30"' + (popHari === 30 ? ' selected' : '') + '>30 hari terakhir</option><option value="90"' + (popHari === 90 ? ' selected' : '') + '>90 hari terakhir</option></select></div>' +
+      '<div class="dv-sub" style="margin-bottom:8px;">Urutan berdasarkan lama halaman terbuka (perkiraan, 1 detak ≈ 1 menit). “Orang” = jumlah pengguna berbeda yang membuka.</div>' +
+      '<div id="popIsi"><div class="dv-sub">Memuat...</div></div></div>';
+  }
+
   async function renderDashboard() {
     content.innerHTML =
       '<div class="dv-tools"><button type="button" class="dv-btn" id="dbSegar">Segarkan</button>' +
       '<label><input type="checkbox" id="dbAuto" checked> Otomatis tiap 30 detik</label><span class="dv-sub" id="dbWaktu"></span></div>' +
-      '<div id="dbIsi"><div class="panel-note">Memuat data semua database...</div></div>';
+      '<div id="dbIsi"><div class="panel-note">Memuat data semua database...</div></div>' + kartuPopuler();
+    document.getElementById('popHari').addEventListener('change', function (e) { popHari = Number(e.target.value) || 30; gambarPopuler(); });
+    gambarPopuler();
 
     async function muat() {
       var tombol = document.getElementById('dbSegar');
