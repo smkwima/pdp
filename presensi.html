@@ -846,7 +846,7 @@ async function jadwal() {
       nReg ? `Terpasang: ${esc(A.file_reguler || "jadwal")} · ${nReg} pegawai terjadwal` : "Belum ada jadwal reguler.", nReg, nReg) +
     kartu(2, "file-pen", "Acuan 2 · Jadwal tes", "Format sama dengan acuan 1, tetapi kolomnya ruang (pengawas tes). Tanggal berlakunya diatur di menu Pengaturan.",
       nTes ? `Terpasang: ${esc(A.file_tes || "jadwal tes")} · ${nTes} guru terjadwal` : "Belum ada jadwal tes (opsional).", nTes, nTes) +
-    `<section class="task-section">${kepala("moon", "Acuan 3 · Pasca tes", "Tanpa berkas. Berlaku untuk semua guru dan staf pada hari kerja (Senin–Sabtu sesuai jam staf), dan menggantikan jadwal reguler selama tanggalnya berlaku.")}<div class="task-section__body">
+    `<section class="task-section">${kepala("moon", "Acuan 3 · Pasca tes", "Tanpa berkas. Berlaku untuk guru yang punya jadwal mengajar reguler pada hari itu dan untuk staf (termasuk guru bertugas tambahan staf); jam masuk dan pulangnya menggantikan jam reguler.")}<div class="task-section__body">
       <p class="ps-state ${P.pasca.dari && P.pasca.sampai ? "ok" : "mut"}">${P.pasca.dari && P.pasca.sampai ? `Jam ${P.pasca.masuk}–${P.pasca.pulang}, berlaku ${tglIdn(P.pasca.dari)} s.d. ${tglIdn(P.pasca.sampai)}` : "Belum diaktifkan (isi tanggal di Pengaturan)."}</p>
       <div class="ps-actions"><button class="btn-small" id="gop">Atur jam &amp; tanggal <i data-lucide="arrow-right"></i></button></div></div></section>` +
     kartu(4, "shield-check", "Acuan 4 · Jadwal piket", "File .xlsx: kolom per hari (SENIN … SABTU) berisi nama atau kode mesin, atau baris per hari. Dipakai pada rentang libur semester (diatur di Pengaturan).",
