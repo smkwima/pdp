@@ -24,7 +24,7 @@
 <script src="pwa-offline.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js?v=3"></script>
-<script src="akses-guard.js?v=9"></script>
+<script src="akses-guard.js?v=10"></script>
 <script src="mobile.js?v=2" defer></script>
 <style>
   .ak-row { display:grid; grid-template-columns: 220px 1fr; gap:14px; align-items:center; padding:14px 16px; background:#fff; border:1px solid #e2e8f0; border-radius:12px; margin-bottom:10px; }
@@ -1097,7 +1097,34 @@
             '<div class="pop-bar ' + peran + '"><i style="width:' + Math.max(3, Math.round(x.m / maks * 100)) + '%"></i></div></div>';
         }).join('') : '<div class="dv-sub">Belum ada data. Data mulai terkumpul setelah migrasi dan akses-guard.js baru terpasang.</div>') + '</div>';
     }
-    wadah.innerHTML = '<div class="pop-grid">' + kolom('guru', 'Guru') + kolom('staf', 'Staf') + '</div>';
+    var h = '<div class="pop-grid">' + kolom('guru', 'Guru') + kolom('staf', 'Staf') + '</div>';
+
+    // Aplikasi link luar: dihitung dari jumlah klik di portal (tidak ada data lama terbuka)
+    var NAMA_LUAR = { 'gurumalas': 'GuruMalasMasakini', 'rekap-fingerprint': 'Rekap Absen Fingerprint', 'rpp-maker': 'RPP Maker', 'asesmen': 'Asesmen (CBT)' };
+    var rk = await supabaseClient.rpc('dev_klik_aplikasi_luar', { p_hari: popHari, p_peran: ['guru', 'staf'] });
+    if (!document.getElementById('popIsi')) return;
+    h += '<div style="border-top:1px solid #e2e8f0;margin:16px 0 12px;"></div>' +
+      '<div class="dv-sub" style="font-weight:700;color:#0f172a;">Aplikasi link luar <span style="font-weight:400;">· berdasarkan jumlah klik, bukan lama dipakai</span></div>';
+    if (rk.error) {
+      h += '<div class="dash-err" style="margin-top:8px;">' + (/dev_klik_aplikasi_luar|does not exist|schema cache/i.test(rk.error.message)
+        ? 'Fungsi belum ada. Jalankan <code>migrasi_klik_aplikasi_luar.sql</code> di Supabase SQL Editor.' : esc(rk.error.message)) + '</div>';
+    } else {
+      var luar = { guru: {}, staf: {} };
+      (rk.data || []).forEach(function (b) { if (luar[b.peran]) luar[b.peran][b.kode] = { p: Number(b.pengguna) || 0, k: Number(b.klik) || 0 }; });
+      function kolomLuar(peran, judul) {
+        var arr = Object.keys(NAMA_LUAR).map(function (kode) { var x = luar[peran][kode] || { p: 0, k: 0 }; return { n: NAMA_LUAR[kode], p: x.p, k: x.k }; })
+          .sort(function (a, b) { return b.k - a.k; });
+        var maks = Math.max(1, arr[0].k);
+        return '<div><div class="dv-sub" style="font-weight:700;color:#0f172a;margin:6px 0 4px;">' + judul + '</div>' +
+          arr.map(function (x, i) {
+            return '<div class="pop-row"><span class="pop-no">' + (i + 1) + '</span><span class="pop-nama">' + esc(x.n) + '</span>' +
+              '<span class="pop-ang"><b>' + fmtAngka(x.p) + '</b> orang · ' + fmtAngka(x.k) + ' klik</span>' +
+              '<div class="pop-bar ' + peran + '"><i style="width:' + (x.k ? Math.max(3, Math.round(x.k / maks * 100)) : 0) + '%"></i></div></div>';
+          }).join('') + '</div>';
+      }
+      h += '<div class="pop-grid">' + kolomLuar('guru', 'Guru') + kolomLuar('staf', 'Staf') + '</div>';
+    }
+    wadah.innerHTML = h;
   }
   function kartuPopuler() {
     return '<div class="dv-card"><div class="dash-db__head"><h3>Aplikasi paling sering dikunjungi</h3>' +
