@@ -106,6 +106,29 @@
   .rl-tbl input[type=checkbox] { width:18px; height:18px; cursor:pointer; accent-color:#16a34a; }
   .rl-tbl tr.rl-hid td:first-child { color:#b45309; }
   .rl-flash { font-size:12.5px; min-height:18px; margin-top:8px; }
+  /* Dashboard developer */
+  .dash-top { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; margin-bottom:14px; }
+  .dash-top .dv-card { margin-bottom:0; display:flex; align-items:center; gap:14px; }
+  .dash-ic { width:46px; height:46px; border-radius:12px; display:flex; align-items:center; justify-content:center; flex:none; background:#eff6ff; color:#1d4ed8; }
+  .dash-ic.hijau { background:#f0fdf4; color:#16a34a; } .dash-ic.ungu { background:#f5f3ff; color:#6d28d9; } .dash-ic.oranye { background:#fffbeb; color:#d97706; }
+  .dash-db { margin-bottom:14px; }
+  .dash-db__head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
+  .dash-db__head h3 { margin:0; font-size:15px; color:#0f172a; }
+  .dash-rings { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:18px; }
+  .dash-ring { display:flex; align-items:center; gap:16px; }
+  .dash-ring svg { width:118px; height:118px; flex:none; transform:rotate(-90deg); }
+  .dash-ring .trk { fill:none; stroke:#e2e8f0; stroke-width:13; }
+  .dash-ring .val { fill:none; stroke-width:13; stroke-linecap:round; transition:stroke-dasharray .6s; }
+  .dash-ring .val.ok { stroke:#16a34a; } .dash-ring .val.warn { stroke:#f59e0b; } .dash-ring .val.bad { stroke:#dc2626; }
+  .dash-ring .pct { transform:rotate(90deg); transform-origin:60px 60px; font-size:20px; font-weight:800; fill:#0f172a; text-anchor:middle; dominant-baseline:central; }
+  .dash-ring__t { font-size:12.5px; color:#475569; line-height:1.7; }
+  .dash-ring__t b { color:#0f172a; font-size:14px; display:block; }
+  .dash-leg i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; }
+  .dash-sum { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:18px; }
+  .dash-err { font-size:13px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 12px; }
+  .dash-chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .dash-chip { font-size:12px; background:#f1f5f9; color:#334155; border-radius:999px; padding:3px 10px; }
+  .dash-chip b { color:#0f172a; }
   @media (max-width: 640px) { .ak-row { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -124,7 +147,8 @@
     <div class="sidebar__role"><i data-lucide="code-xml" style="width:13px;height:13px;"></i> Developer</div>
 
     <nav class="menu-list">
-      <a href="#kunci" data-tab="kunci" class="menu-item menu-item--active"><i data-lucide="lock-keyhole" class="menu-icon"></i><span class="menu-item__title">Kunci Aplikasi</span></a>
+      <a href="#dashboard" data-tab="dashboard" class="menu-item menu-item--active"><i data-lucide="layout-dashboard" class="menu-icon"></i><span class="menu-item__title">Dashboard</span></a>
+      <a href="#kunci" data-tab="kunci" class="menu-item"><i data-lucide="lock-keyhole" class="menu-icon"></i><span class="menu-item__title">Kunci Aplikasi</span></a>
       <a href="#role" data-tab="role" class="menu-item"><i data-lucide="eye" class="menu-icon"></i><span class="menu-item__title">Tampil per Role</span></a>
       <a href="#pemeliharaan" data-tab="pemeliharaan" class="menu-item"><i data-lucide="wrench" class="menu-icon"></i><span class="menu-item__title">Pemeliharaan &amp; Pengumuman</span></a>
       <a href="#kesehatan" data-tab="kesehatan" class="menu-item"><i data-lucide="activity" class="menu-icon"></i><span class="menu-item__title">Kesehatan Sistem</span></a>
@@ -1002,8 +1026,118 @@
     if (online.auto) kesehatanTimer = setInterval(segarkanOnline, 30000); // bukaTab() menghentikannya saat pindah tab
   }
 
+  // ---------- TAB 0: Dashboard (ringkasan semua database + pengguna online) ----------
+  function cincin(judul, terpakai, batasBytes, ket) {
+    var persen = batasBytes > 0 ? Math.min(100, terpakai / batasBytes * 100) : 0;
+    var kls = persen >= 95 ? 'bad' : (persen >= 80 ? 'warn' : 'ok');
+    var K = 2 * Math.PI * 47, isi = K * persen / 100;
+    var sisa = Math.max(0, batasBytes - terpakai);
+    return '<div class="dash-ring"><svg viewBox="0 0 120 120" role="img" aria-label="' + esc(judul) + ' terpakai ' + persen.toFixed(1) + ' persen">' +
+      '<circle class="trk" cx="60" cy="60" r="47"></circle>' +
+      '<circle class="val ' + kls + '" cx="60" cy="60" r="47" stroke-dasharray="' + isi.toFixed(1) + ' ' + K.toFixed(1) + '"></circle>' +
+      '<text class="pct" x="60" y="60">' + (persen < 10 ? persen.toFixed(1) : Math.round(persen)) + '%</text></svg>' +
+      '<div class="dash-ring__t"><b>' + esc(judul) + '</b>' +
+      '<div class="dash-leg"><i style="background:' + (kls === 'bad' ? '#dc2626' : kls === 'warn' ? '#f59e0b' : '#16a34a') + '"></i>Terpakai: ' + fmtBytes(terpakai) + '</div>' +
+      '<div class="dash-leg"><i style="background:#e2e8f0"></i>Sisa: ' + fmtBytes(sisa) + '</div>' +
+      '<div>Batas: ' + fmtBytes(batasBytes) + (ket ? '<br>' + esc(ket) : '') + '</div></div></div>';
+  }
+  function jumlahStorage(arr) {
+    arr = arr || [];
+    return { bytes: arr.reduce(function (a, b) { return a + (Number(b.ukuran) || 0); }, 0), berkas: arr.reduce(function (a, b) { return a + (Number(b.berkas) || 0); }, 0) };
+  }
+  function kartuDb(judul, sub, d) {
+    var st = jumlahStorage(d.storage);
+    return '<div class="dv-card dash-db"><div class="dash-db__head"><h3>' + esc(judul) + '</h3><span class="dv-sub">' + esc(sub) + '</span></div><div class="dash-rings">' +
+      cincin('Database', Number(d.db_bytes) || 0, BATAS_DB_MB * 1048576, d.koneksi != null ? fmtAngka(d.koneksi) + ' koneksi' : '') +
+      cincin('Storage', st.bytes, BATAS_STORAGE_MB * 1048576, fmtAngka(st.berkas) + ' berkas') +
+      '</div></div>';
+  }
+
+  async function renderDashboard() {
+    content.innerHTML =
+      '<div class="dv-tools"><button type="button" class="dv-btn" id="dbSegar">Segarkan</button>' +
+      '<label><input type="checkbox" id="dbAuto" checked> Otomatis tiap 30 detik</label><span class="dv-sub" id="dbWaktu"></span></div>' +
+      '<div id="dbIsi"><div class="panel-note">Memuat data semua database...</div></div>';
+
+    async function muat() {
+      var tombol = document.getElementById('dbSegar');
+      if (!tombol) return;
+      tombol.disabled = true;
+      var ses = await supabaseClient.auth.getSession();
+      var token = ses.data.session ? ses.data.session.access_token : '';
+      var hs = await Promise.all([
+        supabaseClient.rpc('dev_kesehatan'),
+        supabaseClient.rpc('dev_pengguna_online', { p_menit: 3 }),
+        Promise.all(PROJEK_PRESENSI.map(function (p) { return ambilKesehatanPresensi(p.url, token); }))
+      ]);
+      var kes = hs[0], onl = hs[1], pres = hs[2];
+      var isi = document.getElementById('dbIsi');
+      if (!isi) return; // sudah pindah tab
+
+      var d = kes.data || {};
+      var daftar = [];
+      if (!kes.error && kes.data) daftar.push({ judul: 'PDP (Portal Data dan Penilaian)', sub: 'Database utama', d: d });
+      PROJEK_PRESENSI.forEach(function (p, i) { if (pres[i].d) daftar.push({ judul: p.judul, sub: 'Database terpisah', d: pres[i].d }); });
+
+      // total gabungan semua database
+      var totDb = 0, totSt = 0, totBerkas = 0;
+      daftar.forEach(function (x) { var st = jumlahStorage(x.d.storage); totDb += Number(x.d.db_bytes) || 0; totSt += st.bytes; totBerkas += st.berkas; });
+      var n = daftar.length;
+
+      // online
+      var onlineOk = !onl.error;
+      var baris = onlineOk ? (onl.data || []) : [];
+      var perPeran = {};
+      baris.forEach(function (b) { perPeran[b.peran] = (perPeran[b.peran] || 0) + 1; });
+
+      var h = '<div class="dash-top">' +
+        '<div class="dv-card"><div class="dash-ic hijau"><i data-lucide="radio"></i></div><div><div class="dv-big">' + (onlineOk ? fmtAngka(baris.length) : '—') + '</div><div class="dv-sub"><span class="dv-dot ' + (onlineOk ? 'ok' : 'warn') + '"></span>Pengguna online sekarang</div></div></div>' +
+        '<div class="dv-card"><div class="dash-ic"><i data-lucide="database"></i></div><div><div class="dv-big">' + fmtAngka(n) + ' / ' + (1 + PROJEK_PRESENSI.length) + '</div><div class="dv-sub">Database terbaca</div></div></div>' +
+        '<div class="dv-card"><div class="dash-ic ungu"><i data-lucide="hard-drive"></i></div><div><div class="dv-big">' + fmtBytes(totDb) + '</div><div class="dv-sub">Total database (gabungan)</div></div></div>' +
+        '<div class="dv-card"><div class="dash-ic oranye"><i data-lucide="folder-archive"></i></div><div><div class="dv-big">' + fmtBytes(totSt) + '</div><div class="dv-sub">Total storage · ' + fmtAngka(totBerkas) + ' berkas</div></div></div>' +
+        '</div>';
+
+      if (onlineOk && baris.length) {
+        h += '<div class="dv-card"><h3>Online per peran</h3><div class="dash-chips">' +
+          Object.keys(perPeran).sort().map(function (k) { return '<span class="dash-chip">' + esc(PERAN_LABEL[k] || k) + ' <b>' + fmtAngka(perPeran[k]) + '</b></span>'; }).join('') +
+          '</div><div class="dv-sub" style="margin-top:8px;">Admin dan developer tidak dihitung. Online = aktif dalam 3 menit terakhir. <a href="#online">Lihat daftar lengkap</a></div></div>';
+      } else if (!onlineOk) {
+        h += '<div class="dash-err" style="margin-bottom:14px;">Jumlah online belum bisa dibaca. Jalankan <code>migrasi_pengguna_online.sql</code> di Supabase SQL Editor. (' + esc(onl.error.message) + ')</div>';
+      }
+
+      if (kes.error || !kes.data) {
+        h += '<div class="dash-err" style="margin-bottom:14px;">Statistik database PDP belum bisa dibaca. Jalankan <code>migrasi_sistem.sql</code>. (' + esc(kes.error ? kes.error.message : 'tanpa data') + ')</div>';
+      }
+      PROJEK_PRESENSI.forEach(function (p, i) {
+        if (pres[i].galat) h += '<div class="dash-err" style="margin-bottom:14px;"><b>' + esc(p.judul) + ':</b> belum bisa dibaca — ' + esc(pres[i].galat) + '</div>';
+      });
+
+      // ringkasan gabungan
+      if (n > 1) {
+        h += '<div class="dv-card dash-db"><div class="dash-db__head"><h3>Gabungan semua database</h3><span class="dv-sub">' + n + ' project dijumlahkan, batas = ' + n + ' × paket</span></div><div class="dash-sum">' +
+          cincin('Database', totDb, n * BATAS_DB_MB * 1048576, '') +
+          cincin('Storage', totSt, n * BATAS_STORAGE_MB * 1048576, fmtAngka(totBerkas) + ' berkas') + '</div></div>';
+      }
+      daftar.forEach(function (x) { h += kartuDb(x.judul, x.sub, x.d); });
+
+      isi.innerHTML = h;
+      document.getElementById('dbWaktu').textContent = 'Diperbarui ' + new Date().toLocaleTimeString('id-ID');
+      tombol.disabled = false;
+      if (window.lucide) lucide.createIcons();
+    }
+
+    document.getElementById('dbSegar').addEventListener('click', muat);
+    document.getElementById('dbAuto').addEventListener('change', function (e) {
+      clearInterval(kesehatanTimer);
+      if (e.target.checked) kesehatanTimer = setInterval(muat, 30000);
+    });
+    kesehatanTimer = setInterval(muat, 30000); // bukaTab() menghentikannya saat pindah tab
+    await muat();
+  }
+
   // ---------- Navigasi tab ----------
   var TAB = {
+    dashboard:    { judul: 'Dashboard Developer',      meta: 'Ringkasan database, storage, dan pengguna online dari semua project', render: renderDashboard },
     kunci:        { judul: 'Akses Aplikasi',            meta: 'Kunci atau buka aplikasi untuk semua pengguna', render: renderKunci },
     role:         { judul: 'Tampil per Role',          meta: 'Tampilkan atau sembunyikan aplikasi untuk role tertentu', render: renderRole },
     pemeliharaan: { judul: 'Pemeliharaan & Pengumuman', meta: 'Tutup seluruh portal atau umumkan sesuatu ke pengguna', render: renderPemeliharaan },
@@ -1013,7 +1147,7 @@
   };
   async function bukaTab() {
     var nama = (location.hash || '').replace('#', '');
-    if (!TAB[nama]) nama = 'kunci';
+    if (!TAB[nama]) nama = 'dashboard';
     clearInterval(kesehatanTimer);
     document.querySelectorAll('.menu-list [data-tab]').forEach(function (a) {
       a.classList.toggle('menu-item--active', a.dataset.tab === nama);
