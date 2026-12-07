@@ -222,9 +222,12 @@ function efektif(c: Ctx, id: string, role: string, rows: Jd[], tanggal: string, 
     const h = tes.find((r) => r.hari === hari);
     const guru = tes.length > 0 || reg.length > 0 || role === "guru";
     ex = h ? dari(h, "Tes") : (guru && !stf) ? null : stafEx;
+  } else if (md === "pasca") {
+    // Pasca tes menutup jadwal reguler: berlaku untuk SEMUA guru dan staf pada hari kerja (hari yang jam stafnya terisi),
+    // tidak bergantung pada jadwal reguler (jam mengajar) maupun tugas tambahan.
+    ex = (role === "guru" || role === "staf" || stf) && stafEx ? { masuk: c.peng.pasca.masuk, pulang: c.peng.pasca.pulang, sumber: "Pasca tes" } : null;
   } else {
     ex = stf ? stafEx : reg.length ? dari(reg.find((r) => r.hari === hari), "Reguler") : (role === "guru" ? null : stafEx);
-    if (ex && md === "pasca") ex = { masuk: c.peng.pasca.masuk, pulang: c.peng.pasca.pulang, sumber: "Pasca tes" };
   }
   return ex ? { tipe: "kerja", ...ex, mode: md } : { tipe: "tanpa", mode: md };
 }
