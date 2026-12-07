@@ -48,11 +48,11 @@
 
   // ---------- tampilan ----------
   var CSS = '' +
-    '#pdpc-fab{position:fixed;right:16px;bottom:72px;z-index:9000;width:54px;height:54px;border:0;border-radius:50%;background:#1d4ed8;color:#fff;cursor:pointer;box-shadow:0 8px 24px rgba(15,23,42,.32);display:flex;align-items:center;justify-content:center;padding:0;font-family:inherit}' +
+    '#pdpc-fab{position:fixed;right:16px;bottom:66px;z-index:9000;width:40px;height:40px;border:0;border-radius:50%;background:#1d4ed8;color:#fff;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.16);display:flex;align-items:center;justify-content:center;padding:0;font-family:inherit}' +
     '#pdpc-fab:hover{background:#1e40af}#pdpc-fab:focus-visible{outline:3px solid #93c5fd;outline-offset:2px}' +
-    '#pdpc-fab svg{width:26px;height:26px}' +
-    '.pdpc-badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#dc2626;color:#fff;font:700 11px/20px "Plus Jakarta Sans",system-ui,sans-serif;text-align:center;border:2px solid #fff;box-sizing:border-box}' +
-    '#pdpc-panel{position:fixed;right:16px;bottom:138px;z-index:9000;width:370px;max-width:calc(100vw - 16px);height:min(560px,calc(100vh - 160px));display:none;flex-direction:column;background:#fff;border:1px solid #e2e8f0;border-radius:16px;box-shadow:0 18px 50px rgba(15,23,42,.28);overflow:hidden;font-family:"Plus Jakarta Sans",system-ui,sans-serif;color:#0f172a}' +
+    '#pdpc-fab svg{width:18px;height:18px}' +
+    '.pdpc-badge{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:999px;background:#dc2626;color:#fff;font:700 10px/17px system-ui,sans-serif;text-align:center;box-sizing:border-box}' +
+    '#pdpc-panel{position:fixed;right:16px;bottom:116px;z-index:9000;width:min(380px,calc(100vw - 24px));height:min(70vh,520px);display:none;flex-direction:column;background:#fff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 18px 48px rgba(0,0,0,.24);overflow:hidden;font-family:"Plus Jakarta Sans",system-ui,sans-serif;color:#0f172a}' +
     '#pdpc-panel.buka{display:flex}' +
     '.pdpc-head{display:flex;align-items:center;gap:10px;padding:12px 14px;background:#0b2b4f;color:#fff}' +
     '.pdpc-head__t{flex:1;min-width:0}.pdpc-head__t b{display:block;font-size:14px}.pdpc-head__t small{display:block;font-size:11.5px;opacity:.8;margin-top:1px}' +
@@ -81,8 +81,8 @@
     '.pdpc-form textarea:focus{outline:2px solid #93c5fd;border-color:#60a5fa}' +
     '.pdpc-kirim{border:0;border-radius:10px;background:#1d4ed8;color:#fff;font:700 13px inherit;font-family:inherit;padding:0 14px;height:38px;cursor:pointer}' +
     '.pdpc-kirim:disabled{opacity:.55;cursor:default}' +
-    '@media (max-width:860px){#pdpc-fab{bottom:calc(128px + env(safe-area-inset-bottom,0px));right:12px;width:50px;height:50px}' +
-    '#pdpc-panel{right:8px;left:8px;width:auto;max-width:none;bottom:calc(190px + env(safe-area-inset-bottom,0px));height:min(500px,calc(100vh - 230px))}}' +
+    '@media (max-width:860px){#pdpc-fab{bottom:calc(126px + env(safe-area-inset-bottom,0px));right:12px}' +
+    '#pdpc-panel{right:12px;bottom:calc(176px + env(safe-area-inset-bottom,0px));height:min(520px,calc(100vh - 220px))}}' +
     '@media print{#pdpc-fab,#pdpc-panel{display:none!important}}';
 
   function bangunUi() {
