@@ -375,7 +375,7 @@
     window.__pdpObrolanMuat = true;
     window.__pdpPeran = d.peran;
     var sc = document.createElement('script');
-    sc.src = 'obrolan.js?v=1';
+    sc.src = 'obrolan.js?v=2';
     sc.async = true;
     sesudahBodySiap(function () { document.head.appendChild(sc); });
   }
