@@ -100,7 +100,8 @@
       'box-shadow:0 12px 32px rgba(0,0,0,.3);font:13px/1.45 system-ui,sans-serif;cursor:pointer;}' +
       '#pgToast b{display:block;font-size:13.5px;margin-bottom:2px;}' +
       '#pgToast span{display:block;opacity:.85;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
-      '@media screen and (max-width:860px){#pgBell{bottom:76px;right:12px;}#pgPanel,#pgToast{bottom:124px;right:12px;}}';
+      '@media screen and (max-width:860px){#pgBell{bottom:76px;right:12px;}#pgPanel,#pgToast{bottom:124px;right:12px;}}' +
+      '@media print{#pgBell,#pgPanel,#pgToast{display:none !important;}}';
     document.head.appendChild(st);
   }
 
