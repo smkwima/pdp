@@ -24,7 +24,7 @@
 <script src="pwa-offline.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js?v=3"></script>
-<script src="akses-guard.js?v=10"></script>
+<script src="akses-guard.js?v=11"></script>
 <script src="mobile.js?v=2" defer></script>
 <style>
   .ak-row { display:grid; grid-template-columns: 220px 1fr; gap:14px; align-items:center; padding:14px 16px; background:#fff; border:1px solid #e2e8f0; border-radius:12px; margin-bottom:10px; }
@@ -83,6 +83,14 @@
   .dv-badge { display:inline-block; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:700; background:#e2e8f0; color:#334155; }
   .dv-badge--admin { background:#fee2e2; color:#991b1b; } .dv-badge--guru { background:#dbeafe; color:#1e40af; }
   .dv-badge--kepsek { background:#ede9fe; color:#5b21b6; } .dv-badge--siswa { background:#dcfce7; color:#166534; }
+  .psn-box { max-height:320px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:10px; }
+  .psn-row { display:flex; align-items:center; gap:10px; padding:8px 12px; border-bottom:1px solid #f1f5f9; cursor:pointer; }
+  .psn-row:last-child { border-bottom:0; } .psn-row:hover { background:#f8fafc; }
+  .psn-row input { width:17px; height:17px; flex:none; }
+  .psn-nama { flex:1; min-width:0; font-size:13.5px; font-weight:600; color:#0f172a; display:flex; flex-direction:column; }
+  .psn-nama small { font-weight:400; font-size:11.5px; color:#64748b; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .psn-in { width:100%; padding:9px 12px; border:1px solid #cbd5e1; border-radius:8px; font:inherit; font-size:13px; background:#fff; box-sizing:border-box; }
+  .dv-badge--staf { background:#fef3c7; color:#92400e; }
   .dv-badge--off { background:#fee2e2; color:#991b1b; }
   .dv-aksi { display:flex; gap:6px; flex-wrap:wrap; }
   .dv-pager { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:12px; font-size:12px; color:#64748b; flex-wrap:wrap; }
@@ -163,6 +171,7 @@
       <a href="#kesehatan" data-tab="kesehatan" class="menu-item"><i data-lucide="activity" class="menu-icon"></i><span class="menu-item__title">Kesehatan Sistem</span></a>
       <a href="#akun" data-tab="akun" class="menu-item"><i data-lucide="users" class="menu-icon"></i><span class="menu-item__title">Manajemen Akun</span></a>
       <a href="#online" data-tab="online" class="menu-item"><i data-lucide="radio" class="menu-icon"></i><span class="menu-item__title">Pengguna Online</span></a>
+      <a href="#pesan" data-tab="pesan" class="menu-item"><i data-lucide="message-square-text" class="menu-icon"></i><span class="menu-item__title">Pesan ke Guru &amp; Staf</span></a>
       <a href="log-admin.html" class="menu-item"><i data-lucide="history" class="menu-icon"></i><span class="menu-item__title">Log Aktivitas</span></a>
     </nav>
 
@@ -1035,6 +1044,157 @@
     if (online.auto) kesehatanTimer = setInterval(segarkanOnline, 30000); // bukaTab() menghentikannya saat pindah tab
   }
 
+  // ---------- TAB: Pesan ke Guru & Staf ----------
+  // Pesan pribadi (bukan obrolan) yang muncul di TENGAH LAYAR guru/staf lewat pesan-developer.js.
+  // Data dari migrasi_pesan_developer.sql (dev_pesan_penerima, dev_pesan_kirim, dev_pesan_riwayat, dev_pesan_hapus).
+  var psn = { calon: [], riwayat: [], pilih: {}, cari: '', peran: '', onlineSaja: false, galat: '', kirim: false };
+
+  function psnGalat(e) {
+    var m = (e && e.message) || String(e || '');
+    return /dev_pesan_|pesan_developer|does not exist|schema cache/i.test(m)
+      ? 'Fitur belum aktif. Jalankan migrasi_pesan_developer.sql di Supabase SQL Editor, lalu muat ulang halaman ini.'
+      : m;
+  }
+  function psnTersaring() {
+    var q = psn.cari.toLowerCase();
+    return psn.calon.filter(function (b) {
+      if (psn.peran && b.peran !== psn.peran) return false;
+      if (psn.onlineSaja && !b.online) return false;
+      return !q || (b.nama || '').toLowerCase().indexOf(q) >= 0 || (b.email || '').toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function psnJumlahPilih() { return Object.keys(psn.pilih).length; }
+
+  function gambarPsnDaftar() {
+    var wadah = document.getElementById('psnDaftar');
+    if (!wadah) return;
+    var tampil = psnTersaring();
+    if (!tampil.length) {
+      wadah.innerHTML = '<div class="panel-note">' + (psn.calon.length ? 'Tidak ada yang cocok dengan filter.' : 'Belum ada akun guru/staf.') + '</div>';
+    } else {
+      wadah.innerHTML = tampil.map(function (b) {
+        return '<label class="psn-row"><input type="checkbox" data-id="' + esc(b.id) + '"' + (psn.pilih[b.id] ? ' checked' : '') + '>' +
+          '<span class="psn-nama">' + (b.online ? '<span class="dv-dot ok" title="Sedang online"></span>' : '') + esc(b.nama) + '<small>' + esc(b.email || '') + '</small></span>' +
+          '<span class="dv-badge dv-badge--' + esc(b.peran) + '">' + esc(PERAN_LABEL[b.peran] || b.peran) + '</span></label>';
+      }).join('');
+    }
+    var onl = psn.calon.filter(function (b) { return b.online; }).length;
+    var n = psnJumlahPilih();
+    document.getElementById('psnMeta').textContent = 'Menampilkan ' + tampil.length + ' dari ' + psn.calon.length + ' akun · ' + onl + ' online · ' + n + ' dipilih';
+    var kirim = document.getElementById('psnKirim');
+    if (kirim) kirim.textContent = n ? 'Kirim ke ' + n + ' penerima' : 'Kirim pesan';
+  }
+
+  function gambarPsnRiwayat() {
+    var wadah = document.getElementById('psnRiwayat');
+    if (!wadah) return;
+    if (!psn.riwayat.length) { wadah.innerHTML = '<div class="dv-sub">Belum ada pesan terkirim.</div>'; return; }
+    wadah.innerHTML = '<div class="dv-scroll"><table class="dv-tbl"><thead><tr><th>Penerima</th><th>Pesan</th><th>Dikirim</th><th>Status</th><th></th></tr></thead><tbody>' +
+      psn.riwayat.map(function (m) {
+        var ringkas = String(m.isi || '').replace(/\s+/g, ' ');
+        if (ringkas.length > 110) ringkas = ringkas.slice(0, 110) + '…';
+        return '<tr data-id="' + esc(m.id) + '"><td>' + esc(m.penerima_nama) + '<div class="dv-sub">' + esc(PERAN_LABEL[m.penerima_peran] || m.penerima_peran || '') + '</div></td>' +
+          '<td>' + (m.judul ? '<b>' + esc(m.judul) + '</b><div class="dv-sub">' : '<div>') + esc(ringkas) + '</div></td>' +
+          '<td title="' + esc(waktuLengkap(m.dibuat_pada)) + '">' + esc(selisihTeks(m.dibuat_pada)) + '</td>' +
+          '<td>' + (m.dibaca_pada ? '<span class="dv-badge dv-badge--siswa" title="' + esc(waktuLengkap(m.dibaca_pada)) + '">Dibaca</span>' : '<span class="dv-badge">Belum dibaca</span>') + '</td>' +
+          '<td><button type="button" class="dv-btn dv-btn--ghost" data-hapus="' + esc(m.id) + '" style="padding:5px 10px;font-size:12px;">Hapus</button></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  async function muatPsn() {
+    var hs = await Promise.all([
+      supabaseClient.rpc('dev_pesan_penerima'),
+      supabaseClient.rpc('dev_pesan_riwayat', { p_batas: 100 })
+    ]);
+    if (hs[0].error) { psn.galat = psnGalat(hs[0].error); return; }
+    psn.galat = '';
+    psn.calon = hs[0].data || [];
+    psn.riwayat = hs[1].error ? [] : (hs[1].data || []);
+  }
+
+  async function segarkanPsnRiwayat() {
+    var r = await supabaseClient.rpc('dev_pesan_riwayat', { p_batas: 100 });
+    if (!r.error) { psn.riwayat = r.data || []; gambarPsnRiwayat(); }
+  }
+
+  async function renderPesan() {
+    psn.pilih = {};
+    await muatPsn();
+    if (psn.galat) {
+      content.innerHTML = '<div class="panel-note">' + esc(psn.galat) + '</div>';
+      return;
+    }
+    content.innerHTML =
+      '<div class="panel-head"><div><div class="panel-head__title">Pesan ke Guru &amp; Staf</div>' +
+      '<div class="panel-head__desc">Kirim pesan pribadi ke guru atau staf tertentu. Pesan <b>tidak masuk obrolan</b>: muncul sebagai kotak di tengah layar penerima (langsung bila sedang online, atau saat portal dibuka berikutnya) dan tetap tampil sampai penerima menekan &quot;Sudah saya baca&quot;.</div></div></div>' +
+      '<div class="dv-card"><h3>1. Pilih penerima</h3>' +
+      '<div class="dv-filter"><input type="search" id="psnCari" placeholder="Cari nama atau email..." aria-label="Cari penerima"><select id="psnPeran" aria-label="Filter peran"><option value="">Guru &amp; Staf</option><option value="guru">Guru</option><option value="staf">Staf</option></select>' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:13px;color:#475569;"><input type="checkbox" id="psnOnline"> Hanya yang online</label></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;"><button type="button" class="dv-btn dv-btn--ghost" id="psnPilihSemua" style="padding:6px 12px;font-size:12px;">Pilih semua yang tampil</button>' +
+      '<button type="button" class="dv-btn dv-btn--ghost" id="psnKosong" style="padding:6px 12px;font-size:12px;">Kosongkan pilihan</button><span class="dv-sub" id="psnMeta"></span></div>' +
+      '<div class="psn-box" id="psnDaftar"></div></div>' +
+      '<div class="dv-card"><h3>2. Tulis pesan</h3>' +
+      '<div class="dv-field"><label for="psnJudul">Judul <span style="font-weight:400;">(opsional)</span></label><input type="text" id="psnJudul" maxlength="120" class="psn-in" placeholder="Contoh: Mohon segera lengkapi data"></div>' +
+      '<div class="dv-field"><label for="psnIsi">Isi pesan</label><textarea id="psnIsi" maxlength="1500" placeholder="Tulis pesan..."></textarea><div class="dv-sub" id="psnHitung" style="text-align:right;">0 / 1500</div></div>' +
+      '<div class="ak-flash" id="psnFlash" role="status"></div>' +
+      '<button type="button" class="dv-btn" id="psnKirim">Kirim pesan</button></div>' +
+      '<div class="dv-card"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;"><h3 style="margin:0;">Riwayat pesan terkirim</h3>' +
+      '<button type="button" class="dv-btn dv-btn--ghost" id="psnSegar" style="margin-left:auto;padding:5px 12px;font-size:12px;">Segarkan</button></div>' +
+      '<p class="dv-desc">100 pesan terakhir. Menghapus pesan yang belum dibaca juga menariknya dari layar penerima.</p><div id="psnRiwayat"></div></div>';
+
+    document.getElementById('psnCari').addEventListener('input', function (e) { psn.cari = e.target.value.trim(); gambarPsnDaftar(); });
+    document.getElementById('psnPeran').addEventListener('change', function (e) { psn.peran = e.target.value; gambarPsnDaftar(); });
+    document.getElementById('psnOnline').addEventListener('change', function (e) { psn.onlineSaja = e.target.checked; gambarPsnDaftar(); });
+    document.getElementById('psnPilihSemua').addEventListener('click', function () {
+      psnTersaring().forEach(function (b) { psn.pilih[b.id] = true; });
+      gambarPsnDaftar();
+    });
+    document.getElementById('psnKosong').addEventListener('click', function () { psn.pilih = {}; gambarPsnDaftar(); });
+    document.getElementById('psnDaftar').addEventListener('change', function (e) {
+      var id = e.target && e.target.getAttribute('data-id');
+      if (!id) return;
+      if (e.target.checked) psn.pilih[id] = true; else delete psn.pilih[id];
+      gambarPsnDaftar();
+    });
+    document.getElementById('psnIsi').addEventListener('input', function (e) {
+      document.getElementById('psnHitung').textContent = e.target.value.length + ' / 1500';
+    });
+    document.getElementById('psnSegar').addEventListener('click', segarkanPsnRiwayat);
+    document.getElementById('psnRiwayat').addEventListener('click', async function (e) {
+      var id = e.target && e.target.getAttribute('data-hapus');
+      if (!id) return;
+      if (!confirm('Hapus pesan ini? Bila belum dibaca, pesan juga hilang dari layar penerima.')) return;
+      var r = await supabaseClient.rpc('dev_pesan_hapus', { p_ids: [id] });
+      if (r.error) { alert('Gagal menghapus: ' + r.error.message); return; }
+      segarkanPsnRiwayat();
+    });
+    document.getElementById('psnKirim').addEventListener('click', async function () {
+      var flash = document.getElementById('psnFlash');
+      var ids = Object.keys(psn.pilih);
+      var isi = document.getElementById('psnIsi').value.trim();
+      var judul = document.getElementById('psnJudul').value.trim();
+      flash.style.color = '#b91c1c';
+      if (!ids.length) { flash.textContent = 'Pilih minimal satu penerima.'; return; }
+      if (!isi) { flash.textContent = 'Isi pesan belum diisi.'; return; }
+      if (ids.length > 5 && !confirm('Kirim pesan ini ke ' + ids.length + ' penerima? Pesan akan muncul di tengah layar mereka.')) return;
+      var tombol = document.getElementById('psnKirim');
+      tombol.disabled = true; flash.textContent = '';
+      var r = await supabaseClient.rpc('dev_pesan_kirim', { p_penerima: ids, p_judul: judul || null, p_isi: isi });
+      tombol.disabled = false;
+      if (r.error) { flash.textContent = 'Gagal mengirim: ' + psnGalat(r.error); return; }
+      flash.style.color = '#16a34a';
+      flash.textContent = 'Terkirim ke ' + r.data + ' penerima.';
+      psn.pilih = {};
+      document.getElementById('psnIsi').value = '';
+      document.getElementById('psnJudul').value = '';
+      document.getElementById('psnHitung').textContent = '0 / 1500';
+      gambarPsnDaftar();
+      segarkanPsnRiwayat();
+    });
+    gambarPsnDaftar();
+    gambarPsnRiwayat();
+  }
+
   // ---------- TAB 0: Dashboard (ringkasan semua database + pengguna online) ----------
   function cincin(judul, terpakai, batasBytes, ket) {
     var persen = batasBytes > 0 ? Math.min(100, terpakai / batasBytes * 100) : 0;
@@ -1225,6 +1385,7 @@
     pemeliharaan: { judul: 'Pemeliharaan & Pengumuman', meta: 'Tutup seluruh portal atau umumkan sesuatu ke pengguna', render: renderPemeliharaan },
     akun:         { judul: 'Manajemen Akun',          meta: 'Kelola akun pengguna dan lihat portal sebagai mereka', render: renderAkun },
     online:       { judul: 'Pengguna Online',         meta: 'Siapa saja yang sedang membuka portal (selain admin dan developer)', render: renderOnline },
+    pesan:        { judul: 'Pesan ke Guru & Staf',    meta: 'Kirim pesan pribadi yang tampil di tengah layar penerima', render: renderPesan },
     kesehatan:    { judul: 'Kesehatan Sistem',          meta: 'Pantau koneksi, kapasitas, dan Edge Function', render: renderKesehatan }
   };
   async function bukaTab() {

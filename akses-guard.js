@@ -417,6 +417,19 @@
     sesudahBodySiap(function () { document.head.appendChild(sc); });
   }
 
+  // ---------- PESAN PRIBADI DARI DEVELOPER ----------
+  // Kotak pesan di tengah layar (pesan-developer.js) hanya untuk guru dan staf.
+  var PERAN_PESAN_DEV = { guru: 1, staf: 1 };
+  function mulaiPesanDev(d) {
+    if (!d || !PERAN_PESAN_DEV[d.peran] || window.__pdpPesanDevMuat) return;
+    if (window.PdpLihat && PdpLihat.aktif && PdpLihat.aktif()) return; // mode Lihat sebagai: tanpa pesan
+    window.__pdpPesanDevMuat = true;
+    var sc = document.createElement('script');
+    sc.src = 'pesan-developer.js?v=1';
+    sc.async = true;
+    sesudahBodySiap(function () { document.head.appendChild(sc); });
+  }
+
   async function jaga() {
     var berkas = berkasSekarang();
     var kode = KODE_DARI_BERKAS[berkas];
@@ -437,6 +450,7 @@
         return;
       }
       mulaiObrolan(d);
+      mulaiPesanDev(d);
       if (d.sistem && d.sistem.pemeliharaan_aktif && developer) {
         pasangBanner('pemeliharaan', 'peringatan', 'Mode pemeliharaan sedang AKTIF. Hanya Anda (developer) yang bisa membuka halaman ini; pengguna lain melihat layar pemeliharaan.', null, null);
       } else {
