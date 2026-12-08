@@ -31,7 +31,7 @@
 <script src="excel-data-rapor.js?v=2"></script>
 <script src="unsaved-guard.js?v=1"></script>
 <script src="supabase-client.js?v=3"></script>
-<script src="akses-guard.js?v=10"></script>
+<script src="akses-guard.js?v=11"></script>
 <script src="jadwal-kegiatan.js?v=1"></script>
 <script src="app-switcher.js?v=12" defer></script>
 <script src="kepsek-readonly.js?v=13"></script>
@@ -68,6 +68,7 @@
       <a href="#" class="menu-item" data-view="siswa"><i data-lucide="users" class="menu-icon"></i><span class="menu-item__title">Siswa</span></a>
       <a href="#" class="menu-item" data-view="mapel"><i data-lucide="book-open" class="menu-icon"></i><span class="menu-item__title">Mata Pelajaran</span></a>
       <a href="#" class="menu-item menu-item--nested" data-view="mapelTingkat"><i data-lucide="corner-down-right" class="menu-icon"></i><span class="menu-item__title">Urutan Mata Pelajaran</span></a>
+      <a href="#" class="menu-item menu-item--nested" data-view="kkm"><i data-lucide="corner-down-right" class="menu-icon"></i><span class="menu-item__title">KKM per Mapel &amp; Tingkat</span></a>
       <a href="#" class="menu-item menu-item--nested" data-view="urutanLeger"><i data-lucide="corner-down-right" class="menu-icon"></i><span class="menu-item__title">Urutan Mapel Leger</span></a>
       <div class="sidebar__section-label">Guru &amp; Penugasan</div>
       <a href="penugasan-admin.html" class="menu-item"><i data-lucide="users-round" class="menu-icon"></i><span class="menu-item__title">Guru &amp; Penugasan (aplikasi terpisah)</span></a>
@@ -3650,7 +3651,177 @@
   }
 
 
-  var views = { dashboard: renderDashboard, unduhDataRapor: renderUnduhDataRapor, terbitRapor: renderTerbitRapor, siswa: renderSiswa, rekapNilai: renderRekapNilai, leger: renderLeger, urutanLeger: renderUrutanLeger, kelas: renderKelas, mapel: renderMapel, mapelTingkat: renderMapelTingkat, tujuanPembelajaran: renderTujuanPembelajaran, tarikBukuInduk: renderTarikBukuInduk };
+  // ================= PANEL: KKM PER MAPEL & TINGKAT =================
+  // KKM tiap guru diatur di Input Nilai Mapel (tabel pengaturan_penilaian, per guru+mapel+kelas+tahun ajaran).
+  // Bila guru belum mengaturnya, dipakai KKM bawaan mapel (menu Mata Pelajaran), lalu 75.
+  // Butuh migrasi_kkm_admin.sql supaya admin boleh membaca pengaturan_penilaian.
+  var KKM_URUT_TINGKAT = ['X', 'XI', 'XII', 'XIII'];
+  var kkmState = { baris: [], tingkat: '', cari: '', hanyaBeda: false, tampilan: 'ringkas' };
+
+  function kkmUrutTingkat(a, b) {
+    var ia = KKM_URUT_TINGKAT.indexOf(String(a).toUpperCase()), ib = KKM_URUT_TINGKAT.indexOf(String(b).toUpperCase());
+    if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    return String(a).localeCompare(String(b), 'id', { numeric: true });
+  }
+
+  function kkmKelompok() {
+    var q = kkmState.cari.toLowerCase();
+    var peta = {};
+    kkmState.baris.forEach(function (r) {
+      if (kkmState.tingkat && r.tingkat !== kkmState.tingkat) return;
+      if (q && r.mapel.toLowerCase().indexOf(q) < 0 && r.guru.toLowerCase().indexOf(q) < 0) return;
+      var k = r.mapelId + '|' + r.tingkat;
+      if (!peta[k]) peta[k] = { mapel: r.mapel, kode: r.kode, tingkat: r.tingkat, bawaan: r.bawaan, items: [] };
+      peta[k].items.push(r);
+    });
+    var daftar = Object.keys(peta).map(function (k) {
+      var g = peta[k];
+      var nilai = g.items.map(function (x) { return x.kkm; });
+      g.min = Math.min.apply(null, nilai); g.max = Math.max.apply(null, nilai);
+      g.beda = g.min !== g.max;
+      return g;
+    });
+    if (kkmState.hanyaBeda) daftar = daftar.filter(function (g) { return g.beda; });
+    daftar.sort(function (a, b) { return a.mapel.localeCompare(b.mapel, 'id') || kkmUrutTingkat(a.tingkat, b.tingkat); });
+    return daftar;
+  }
+
+  function kkmChipGuru(x, tampilKkm) {
+    return '<span style="display:inline-flex;align-items:center;gap:5px;margin:2px 6px 2px 0;padding:2px 9px;border-radius:999px;background:#f1f5f9;font-size:12px;white-space:nowrap;">' +
+      '<b style="font-weight:600;">' + escapeHtml(x.guru) + '</b>' +
+      '<span style="color:var(--ink-soft);">' + escapeHtml(x.kelas) + '</span>' +
+      (tampilKkm ? '<span style="font-weight:700;color:' + (x.diatur ? '#1d4ed8' : '#64748b') + ';" title="' + (x.diatur ? 'Diatur guru' : 'Bawaan mapel (guru belum mengatur)') + '">KKM ' + x.kkm + '</span>' : '') +
+      '</span>';
+  }
+
+  function gambarKkm() {
+    var wadah = document.getElementById('kkmTabel');
+    if (!wadah) return;
+    var kel = kkmKelompok();
+    document.getElementById('kkmJumlah').textContent = kel.length + ' kombinasi mapel & tingkat' +
+      (kkmState.hanyaBeda ? ' (KKM berbeda antar guru/kelas)' : '');
+    if (!kel.length) {
+      wadah.innerHTML = '<div class="panel-note">Tidak ada data yang cocok dengan filter.</div>';
+      return;
+    }
+    if (kkmState.tampilan === 'detail') {
+      var rows = [];
+      kel.forEach(function (g) { g.items.forEach(function (x) { rows.push({ g: g, x: x }); }); });
+      rows.sort(function (a, b) {
+        return a.g.mapel.localeCompare(b.g.mapel, 'id') || kkmUrutTingkat(a.g.tingkat, b.g.tingkat) ||
+          a.x.kelas.localeCompare(b.x.kelas, 'id', { numeric: true }) || a.x.guru.localeCompare(b.x.guru, 'id');
+      });
+      wadah.innerHTML = '<div class="table-wrap"><table class="data-table"><thead><tr><th>Mata Pelajaran</th><th>Tingkat</th><th>Kelas</th><th>Guru</th><th>KKM</th><th>Sumber</th></tr></thead><tbody>' +
+        rows.map(function (o) {
+          return '<tr><td>' + escapeHtml(o.g.mapel) + '</td><td>' + escapeHtml(o.g.tingkat) + '</td><td>' + escapeHtml(o.x.kelas) + '</td><td>' + escapeHtml(o.x.guru) +
+            '</td><td><b>' + o.x.kkm + '</b></td><td>' + (o.x.diatur ? 'Diatur guru' : '<span style="color:var(--ink-soft);">Bawaan mapel</span>') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+      return;
+    }
+    wadah.innerHTML = '<div class="table-wrap"><table class="data-table"><thead><tr><th>Mata Pelajaran</th><th>Tingkat</th><th>KKM</th><th>Guru pengajar (kelas)</th></tr></thead><tbody>' +
+      kel.map(function (g) {
+        var kkmTeks = g.beda
+          ? '<b style="color:#b45309;">' + g.min + ' – ' + g.max + '</b><div style="font-size:11px;color:#b45309;">berbeda antar guru/kelas</div>'
+          : '<b>' + g.min + '</b>';
+        var urut = g.items.slice().sort(function (a, b) { return a.guru.localeCompare(b.guru, 'id') || a.kelas.localeCompare(b.kelas, 'id', { numeric: true }); });
+        return '<tr><td>' + escapeHtml(g.mapel) + '<div style="font-size:11px;color:var(--ink-soft);">KKM bawaan mapel: ' + g.bawaan + '</div></td>' +
+          '<td>' + escapeHtml(g.tingkat) + '</td><td>' + kkmTeks + '</td>' +
+          '<td>' + urut.map(function (x) { return kkmChipGuru(x, g.beda); }).join('') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
+  function kkmUnduhCsv() {
+    var kel = kkmKelompok();
+    var csv = [['Mata Pelajaran', 'Tingkat', 'Kelas', 'Guru', 'KKM', 'Sumber']];
+    kel.forEach(function (g) {
+      g.items.forEach(function (x) { csv.push([g.mapel, g.tingkat, x.kelas, x.guru, x.kkm, x.diatur ? 'Diatur guru' : 'Bawaan mapel']); });
+    });
+    var teks = csv.map(function (r) {
+      return r.map(function (c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(',');
+    }).join('\r\n');
+    var blob = new Blob(['\ufeff' + teks], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'KKM-per-mapel-tingkat.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+
+  async function renderKkm() {
+    content.innerHTML = '<div class="panel-head"><div><div class="panel-head__title">KKM per Mapel &amp; Tingkat</div>' +
+      '<div class="panel-head__desc">Memuat data KKM...</div></div></div>';
+    if (!tahunAktif) {
+      content.innerHTML = '<div class="empty-state"><div class="empty-state__mark">！</div><div class="empty-state__title">Belum ada tahun ajaran aktif</div>' +
+        '<div class="empty-state__desc">Aktifkan tahun ajaran dulu di <a href="pengaturan-admin.html#tahunAjaran">Pengaturan Sekolah → Tahun Ajaran</a>.</div></div>';
+      return;
+    }
+    var tugas, atur;
+    try {
+      tugas = await ambilSemuaBaris(function () {
+        return supabaseClient.from('penugasan_guru')
+          .select('id, guru_id, mapel_id, kelas_id, guru:guru_id(nama), mapel:mapel_id(id, nama, kode, kkm), kelas:kelas_id(id, nama, tingkat)')
+          .eq('tahun_ajaran_id', tahunAktif.id).order('id');
+      });
+      atur = await ambilSemuaBaris(function () {
+        return supabaseClient.from('pengaturan_penilaian')
+          .select('guru_id, mapel_id, kelas_id, kkm')
+          .eq('tahun_ajaran_id', tahunAktif.id).order('guru_id');
+      });
+    } catch (e) {
+      content.innerHTML = '<div class="panel-head"><div><div class="panel-head__title">KKM per Mapel &amp; Tingkat</div></div></div>' +
+        '<div class="panel-note">Gagal memuat data: ' + escapeHtml(e && e.message ? e.message : e) +
+        '<br>Pastikan <b>migrasi_kkm_admin.sql</b> sudah dijalankan di Supabase SQL Editor.</div>';
+      return;
+    }
+    var petaAtur = {};
+    atur.forEach(function (r) {
+      if (r.kkm !== null && r.kkm !== undefined) petaAtur[r.guru_id + '|' + r.mapel_id + '|' + r.kelas_id] = Number(r.kkm);
+    });
+    kkmState.baris = [];
+    tugas.forEach(function (t) {
+      if (!t.mapel || !t.kelas) return;
+      var bawaan = (t.mapel.kkm !== null && t.mapel.kkm !== undefined) ? Number(t.mapel.kkm) : 75;
+      var kunci = t.guru_id + '|' + t.mapel_id + '|' + t.kelas_id;
+      var diatur = petaAtur[kunci] !== undefined;
+      kkmState.baris.push({
+        mapelId: t.mapel_id, mapel: t.mapel.nama || '(tanpa nama)', kode: t.mapel.kode || '',
+        tingkat: t.kelas.tingkat != null && t.kelas.tingkat !== '' ? String(t.kelas.tingkat) : '-',
+        kelas: t.kelas.nama || '', guru: (t.guru && t.guru.nama) || '(guru tidak diketahui)',
+        bawaan: bawaan, kkm: diatur ? petaAtur[kunci] : bawaan, diatur: diatur
+      });
+    });
+    var tingkatAda = [];
+    kkmState.baris.forEach(function (r) { if (tingkatAda.indexOf(r.tingkat) === -1) tingkatAda.push(r.tingkat); });
+    tingkatAda.sort(kkmUrutTingkat);
+    kkmState.tingkat = ''; kkmState.cari = ''; kkmState.hanyaBeda = false; kkmState.tampilan = 'ringkas';
+
+    content.innerHTML =
+      '<div class="panel-head"><div><div class="panel-head__title">KKM per Mapel &amp; Tingkat</div>' +
+      '<div class="panel-head__desc">KKM yang dipakai guru pada tahun ajaran aktif (' + escapeHtml(tahunAktif.nama) + '), dikelompokkan per mata pelajaran dan tingkat, lengkap dengan guru pengajarnya. ' +
+      'KKM diatur guru di Input Nilai Mapel; bila belum diatur, dipakai KKM bawaan mapel (menu Mata Pelajaran). Hanya mapel yang sudah ditugaskan ke guru yang tampil.</div></div></div>' +
+      '<div class="toolbar" style="flex-wrap:wrap;gap:8px;align-items:center;">' +
+      '<select id="kkmTingkat" aria-label="Filter tingkat"><option value="">Semua tingkat</option>' +
+      tingkatAda.map(function (t) { return '<option value="' + escapeHtml(t) + '">Tingkat ' + escapeHtml(t) + '</option>'; }).join('') + '</select>' +
+      '<input type="search" id="kkmCari" placeholder="Cari mapel atau guru..." aria-label="Cari mapel atau guru" style="min-width:200px;">' +
+      '<select id="kkmTampilan" aria-label="Tampilan"><option value="ringkas">Ringkas (per mapel &amp; tingkat)</option><option value="detail">Rinci (per guru &amp; kelas)</option></select>' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="kkmBeda"> Hanya yang KKM-nya berbeda</label>' +
+      '<button class="btn-small" id="kkmCsv" style="margin-left:auto;">Unduh CSV</button></div>' +
+      '<div style="font-size:12.5px;color:var(--ink-soft);margin:6px 0 10px;" id="kkmJumlah"></div>' +
+      '<div id="kkmTabel"></div>';
+
+    document.getElementById('kkmTingkat').addEventListener('change', function (e) { kkmState.tingkat = e.target.value; gambarKkm(); });
+    document.getElementById('kkmCari').addEventListener('input', function (e) { kkmState.cari = e.target.value.trim(); gambarKkm(); });
+    document.getElementById('kkmTampilan').addEventListener('change', function (e) { kkmState.tampilan = e.target.value; gambarKkm(); });
+    document.getElementById('kkmBeda').addEventListener('change', function (e) { kkmState.hanyaBeda = e.target.checked; gambarKkm(); });
+    document.getElementById('kkmCsv').addEventListener('click', kkmUnduhCsv);
+    if (!kkmState.baris.length) {
+      document.getElementById('kkmTabel').innerHTML = '<div class="panel-note">Belum ada penugasan guru pada tahun ajaran aktif. Tambahkan di aplikasi <a href="penugasan-admin.html#penugasan">Guru &amp; Penugasan</a>.</div>';
+      return;
+    }
+    gambarKkm();
+  }
+
+  var views = { dashboard: renderDashboard, unduhDataRapor: renderUnduhDataRapor, terbitRapor: renderTerbitRapor, siswa: renderSiswa, rekapNilai: renderRekapNilai, leger: renderLeger, urutanLeger: renderUrutanLeger, kelas: renderKelas, mapel: renderMapel, mapelTingkat: renderMapelTingkat, kkm: renderKkm, tujuanPembelajaran: renderTujuanPembelajaran, tarikBukuInduk: renderTarikBukuInduk };
 
   document.querySelectorAll('#menuAdmin .menu-item').forEach(function (item) {
     item.addEventListener('click', function (e) {
