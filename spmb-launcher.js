@@ -23,7 +23,7 @@
   if (window.SpmbLauncher) return;
 
   // Alamat aplikasi SPMB di hosting, dengan garis miring di akhir. SESUAIKAN.
-  window.SPMB_URL = window.SPMB_URL || 'https://smkwima.github.io/spmb/';
+  window.SPMB_URL = window.SPMB_URL || 'https://spmb.github.io/spmb/';
 
   var sedangBuka = false;
 
