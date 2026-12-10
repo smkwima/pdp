@@ -200,7 +200,7 @@
     if (!window.SpmbLauncher && !document.getElementById('spmbLauncherScript')) { // pemilih peran SPMB
       var sl2 = document.createElement('script');
       sl2.id = 'spmbLauncherScript';
-      sl2.src = 'spmb-launcher.js?v=1';
+      sl2.src = 'spmb-launcher.js?v=2';
       document.head.appendChild(sl2);
     }
     if (window.__rppLauncher || document.getElementById('rppLauncherScript')) return;

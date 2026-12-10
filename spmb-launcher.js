@@ -3,11 +3,16 @@
  * Pintu masuk SPMB dari PDP (konsep sama seperti Asesmen).
  * Tautan SPMB (atribut data-sso="spmb") dicegat:
  *
- *   Akun siswa  -> LANGSUNG masuk Portal Siswa SPMB, tanpa kotak pilihan.
- *   Guru, Staf, Admin, Kepala Sekolah -> muncul pilihan:
+ *   Akun siswa         -> LANGSUNG masuk Portal Siswa SPMB, tanpa kotak pilihan.
+ *   Akun guru          -> LANGSUNG masuk Portal Guru SPMB: lihat pendaftar, input calon siswa,
+ *                         edit/hapus data miliknya sendiri. Bila ia wali kelas (tahun ajaran aktif),
+ *                         tab "Target Siswa Kelas" muncul otomatis.
+ *   Akun Kepala Sekolah -> LANGSUNG masuk Portal Kepala Sekolah SPMB (hanya lihat data calon siswa).
+ *   Staf, Admin, Developer -> muncul pilihan:
  *     Wali Kelas  -> OTOMATIS. Aktif bila punya penugasan wali kelas pada tahun ajaran aktif.
  *     Panitia     -> login MANUAL (kata sandi panitia) di tab baru.
  *     Admin       -> login MANUAL (kata sandi admin) di tab baru.
+ *   (Guru/KS yang juga panitia/admin SPMB: tautan "Panitia / Admin" ada di bawah halaman portalnya.)
  *
  * Masuk otomatis: token sesi PDP dibawa lewat bagian # pada URL (tidak ikut dikirim ke
  * server hosting dan langsung dihapus dari alamat oleh SPMB), lalu SPMB menukarnya ke
@@ -170,6 +175,8 @@
       var info = await kenaliPengguna();
       if (info.peran === 'pengawas') { alert('SPMB tidak tersedia untuk Pengawas Sekolah.'); sedangBuka = false; return; }
       if (info.peran === 'siswa') { await masukOtomatis('siswa'); return; } // siswa: langsung masuk
+      if (info.peran === 'guru') { await masukOtomatis('guru'); return; }   // guru (wali kelas atau bukan): langsung masuk
+      if (info.peran === 'kepsek') { await masukOtomatis('ks'); return; }   // kepala sekolah: langsung masuk, hanya lihat
       tampilkanPilihan(info);
     } catch (err) {
       sedangBuka = false;

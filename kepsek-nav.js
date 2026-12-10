@@ -55,7 +55,7 @@
   // Halaman yang tidak boleh dibuka pengawas -> kembali ke Beranda.
   var BLOK_PENGAWAS = ['bukuinduk-admin.html', 'bukuinduk-guru.html', 'penilaian-rekan.html', 'pelanggaran.html', 'pengaduan.html', 'disiplin.html', 'ijin.html', 'penugasan-admin.html', 'log-admin.html', 'pengaturan-admin.html', 'riwayat-pengingat.html', 'predikat-guru.html'];
   // pemilih peran SPMB (hanya dipakai Kepala Sekolah; Pengawas tidak punya menu SPMB)
-  if (!window.SpmbLauncher && !document.getElementById('spmbLauncherScript')) { var sl2 = document.createElement('script'); sl2.id = 'spmbLauncherScript'; sl2.src = 'spmb-launcher.js?v=1'; document.head.appendChild(sl2); }
+  if (!window.SpmbLauncher && !document.getElementById('spmbLauncherScript')) { var sl2 = document.createElement('script'); sl2.id = 'spmbLauncherScript'; sl2.src = 'spmb-launcher.js?v=2'; document.head.appendChild(sl2); }
   var PERAN = 'kepsek';
   var LABEL = { kepsek: 'Kepala Sekolah', pengawas: 'Pengawas Sekolah' };
 
