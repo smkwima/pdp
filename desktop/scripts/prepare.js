@@ -104,13 +104,16 @@ async function vendor() {
 // Alamat "kembali" yang dikirim ke RPP Maker harus alamat hosting PDP (https), bukan app://pdp/.
 // Aplikasi mengalihkan alamat itu kembali ke versi lokal (lihat main.js).
 function perbaikiRpp() {
-  const f = path.join(OUT, 'rpp-launcher.js');
-  if (!fs.existsSync(f)) return;
-  const t = fs.readFileSync(f, 'utf8');
-  const lama = /var dari = [^;]*portal\.html';/;
-  if (!lama.test(t)) { console.warn('PERINGATAN: baris "var dari" di rpp-launcher.js tidak ditemukan'); return; }
-  fs.writeFileSync(f, t.replace(lama, "var dari = 'https://smkwima.github.io/pdp/portal.html';"));
-  console.log('rpp-launcher.js: tautan kembali -> https://smkwima.github.io/pdp/portal.html');
+  // rpp-launcher.js (RPP Maker & Asesmen) dan spmb-launcher.js (SPMB) memakai baris "var dari" yang sama.
+  for (const nama of ['rpp-launcher.js', 'spmb-launcher.js']) {
+    const f = path.join(OUT, nama);
+    if (!fs.existsSync(f)) continue;
+    const t = fs.readFileSync(f, 'utf8');
+    const lama = /var dari = [^;]*portal\.html';/;
+    if (!lama.test(t)) { console.warn('PERINGATAN: baris "var dari" di ' + nama + ' tidak ditemukan'); continue; }
+    fs.writeFileSync(f, t.replace(lama, "var dari = 'https://smkwima.github.io/pdp/portal.html';"));
+    console.log(nama + ': tautan kembali -> https://smkwima.github.io/pdp/portal.html');
+  }
 }
 
 function sisipkan() {
