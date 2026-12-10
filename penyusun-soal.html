@@ -88,6 +88,8 @@ ol.tut{margin:10px 0 0;padding-left:22px}ol.tut li{margin:10px 0;line-height:1.5
 <label class="chk"><input type="checkbox" id="remember" checked> Simpan di browser ini</label>
 <div class="row2"><div><label>Model</label><input id="model" list="models" value="gemini-2.5-flash"><datalist id="models"></datalist></div>
 <div style="align-self:end"><button type="button" onclick="loadModels()" style="width:100%">Muat daftar model</button></div></div>
+<label>Model gambar (untuk Generate gambar stimulus)</label><input id="imodel" list="models" value="gemini-2.5-flash-image">
+<p class="hint">Model khusus pembuat gambar. Bisa diganti sesuai daftar model di akun Anda. Pembuatan gambar umumnya butuh akun/billing yang mengizinkan model gambar; cek kuotanya di Google AI Studio.</p>
 <div class="btns"><button type="button" onclick="clearKey()">Hapus key dari browser</button></div>
 <p class="hint">Key disimpan sebagai teks biasa di localStorage browser ini dan hanya dikirim ke Google. Pakai komputer pribadi, dan batasi key di Google AI Studio.</p></div>
 <div class="card"><h2>Tutorial: mendapatkan dan menyalin API key</h2>
@@ -131,12 +133,13 @@ ol.tut{margin:10px 0 0;padding-left:22px}ol.tut li{margin:10px 0;line-height:1.5
 </section>
 
 <section class="page" id="pg_hasil">
+<div id="gencard"></div>
 <div id="imgstrip3"></div>
 <div class="card"><h2>Hasil (bisa diedit)</h2>
 <textarea id="out" rows="26" spellcheck="false" oninput="check()" placeholder="Hasil soal muncul di sini dalam format Word CBT…"></textarea>
 <div id="sum" class="hint"></div>
 <div class="btns"><button type="button" onclick="renumber()">Nomori ulang</button><button type="button" onclick="copyOut()">Salin</button><button type="button" onclick="dlTxt()">Unduh .txt</button><button class="p" type="button" onclick="dlDocx()">Unduh .docx</button></div>
-<p class="hint">Gambar tidak dibuat AI; gambar dari file yang diunggah ditandai [[G1]] dst. dan dipasang kembali saat Unduh .docx. Tabel ditulis sebagai baris berawalan | (mis. | Nama | Nilai |) dan menjadi tabel Word saat diunduh .docx. Periksa kunci jawaban sebelum dipakai. Baris lain menjadi satu paragraf di Word.</p></div>
+<p class="hint">Gambar stimulus (materi berstimulus Gambar) dibuat lewat tombol Generate gambar di atas; gambar dari file yang diunggah ditandai [[G1]] dst. dan dipasang kembali saat Unduh .docx. Tabel ditulis sebagai baris berawalan | (mis. | Nama | Nilai |) dan menjadi tabel Word saat diunduh .docx. Periksa kunci jawaban sebelum dipakai. Baris lain menjadi satu paragraf di Word.</p></div>
 </section>
 
 </div></div></div>
@@ -144,7 +147,7 @@ ol.tut{margin:10px 0 0;padding-left:22px}ol.tut li{margin:10px 0;line-height:1.5
 <script>
 const $=id=>document.getElementById(id), LS='cbt_gemini_';
 const store={get(k){try{return localStorage.getItem(LS+k)}catch(e){return null}},set(k,v){try{localStorage.setItem(LS+k,v)}catch(e){}},del(k){try{localStorage.removeItem(LS+k)}catch(e){}}};
-const FIELDS=['model','mapel','kelas','total','level','bahasa','p_obj','p_es','catatan'];
+const FIELDS=['model','imodel','mapel','kelas','total','level','bahasa','p_obj','p_es','catatan'];
 (function init(){const k=store.get('key');if(k)$('key').value=k;FIELDS.forEach(f=>{const v=store.get(f);if(v!==null)$(f).value=v});})();
 function saveSettings(){FIELDS.forEach(f=>store.set(f,$(f).value));if($('remember').checked&&$('key').value.trim())store.set('key',$('key').value.trim());else store.del('key')}
 function clearKey(){store.del('key');$('key').value='';say('Key dihapus dari browser ini.','ok')}
@@ -156,7 +159,7 @@ async function loadModels(){const key=$('key').value.trim();if(!key)return say('
  $('models').innerHTML=ms.map(m=>`<option value="${m}">`).join('');say(ms.length+' model tersedia. Klik kolom Model untuk memilih.','ok')}catch(e){say('Gagal memuat model: '+e.message,'err')}}
 const TYPES=['PG','PGK','BS','RB','ESSAY'];
 const TLAB={PG:'PG (pilihan ganda)',PGK:'PGK (PG kompleks)',BS:'B/S (benar/salah)',RB:'RB (kolom)',ESSAY:'Essay (uraian)',CAMPURAN:'Campuran'};
-const STIM={none:'Tanpa stimulus',bacaan:'Teks bacaan',dialog:'Dialog (percakapan)',tabel:'Tabel data'};
+const STIM={none:'Tanpa stimulus',bacaan:'Teks bacaan',dialog:'Dialog (percakapan)',tabel:'Tabel data',gambar:'Gambar (ilustrasi/diagram)'};
 const newRow=o=>Object.assign({materi:'',bentuk:'PG',jumlah:5,c:{PG:0,PGK:0,BS:0,RB:0,ESSAY:0},stim:'none',per:3},o||{});
 let ROWS=[];
 (function(){try{const r=JSON.parse(store.get('rows')||'null');if(Array.isArray(r)&&r.length)ROWS=r.map(x=>newRow(x))}catch(e){}if(!ROWS.length)ROWS=[newRow({jumlah:10})]})();
@@ -182,7 +185,7 @@ function renderRows(){$('rows').innerHTML=ROWS.map((r,i)=>{const camp=r.bentuk==
 <div><label>Jumlah soal</label>${camp?`<input id="rj${i}" type="number" value="${rowN(r)}" readonly>`:`<input type="number" min="0" value="${rowN(r)}" oninput="upd(${i},'jumlah',Math.max(0,parseInt(this.value,10)||0))">`}</div>
 <div><label>Stimulus</label><select onchange="setStim(${i},this.value)">${Object.keys(STIM).map(k=>`<option value="${k}"${k===r.stim?' selected':''}>${STIM[k]}</option>`).join('')}</select></div></div>
 ${camp?`<div class="row" style="margin-top:6px">${TYPES.map(t=>`<div><label>${t==='BS'?'B/S':t==='ESSAY'?'Essay':t}</label><input type="number" min="0" value="${r.c[t]}" oninput="updC(${i},'${t}',this.value)"></div>`).join('')}</div>`:''}
-${r.stim!=='none'?`<div class="row2"><div><label>Soal per ${r.stim==='dialog'?'dialog':r.stim==='tabel'?'tabel':'bacaan'}</label><input type="number" min="1" value="${r.per}" oninput="upd(${i},'per',Math.max(1,parseInt(this.value,10)||1))"></div><div></div></div>`:''}
+${r.stim!=='none'?`<div class="row2"><div><label>Soal per ${r.stim==='dialog'?'dialog':r.stim==='tabel'?'tabel':r.stim==='gambar'?'gambar':'bacaan'}</label><input type="number" min="1" value="${r.per}" oninput="upd(${i},'per',Math.max(1,parseInt(this.value,10)||1))"></div><div>${r.stim==='gambar'?'<p class="hint" style="margin-top:26px">Isi 1 bila tiap soal perlu gambar sendiri. Gambar dibuat setelah soal jadi, di menu Hasil.</p>':''}</div></div>`:''}
 </div>`}).join('');saveRows();sumInfo()}
 let MODE='buat';
 const PGID={home:'pg_home',api:'pg_api',buat:'m_buat',upload:'pg_upload',paste:'m_paste',hasil:'pg_hasil'},PTITLE={home:'Beranda',api:'API & Model',buat:'Buat dari Materi',upload:'Upload Word',paste:'Paste Soal',hasil:'Hasil & Unduh'};
@@ -201,6 +204,7 @@ Keluarkan HANYA JSON array tanpa teks lain. Setiap elemen:
 {"type":"PG|PGK|BS|RB|ESSAY","teks":"pertanyaan","opsi":["teks opsi tanpa huruf A/B"],"kunci":["A"],"kunci_ai":false,"kolom":["Kolom1","Kolom2"],"pernyataan":[{"teks":"pernyataan","kolom":"Kolom1"}],"bacaan":"teks bacaan atau null","tabel":null}
 Isi "opsi" dan "kunci" untuk PG/PGK/BS (BS: opsi ["Benar","Salah"], kunci ["A"] bila benar). Isi "kolom" dan "pernyataan" hanya untuk RB (nama kolom pada pernyataan harus persis sama dengan salah satu "kolom", tanpa tanda "=" pada teks pernyataan). ESSAY tanpa opsi. Field "tabel" diisi hanya bila ada tabel (aturannya di atas), selain itu null.`;
 const TABLE_RULE=`Aturan TABEL: tabel ditaruh di field "tabel" berupa array baris, tiap baris array teks sel, contoh [["Nama","Nilai"],["Ani","80"]]. Baris pertama adalah judul kolom. Maksimal 8 baris dan 6 kolom, isi sel singkat tanpa karakter "|". Semua soal dalam satu kelompok tabel memuat "tabel" yang PERSIS sama. Field "bacaan" boleh berisi kalimat pengantar singkat (mis. "Perhatikan tabel berikut!") atau null. Field "teks" hanya berisi pertanyaan. Data pada tabel harus konsisten dan cukup untuk menjawab soal.`;
+const GAMBAR_RULE=`Aturan GAMBAR: untuk materi berstimulus GAMBAR, tambahkan field "gambar" pada setiap soal dalam kelompok, berisi DESKRIPSI GAMBAR yang PERSIS sama (satu paragraf, tanpa baris baru) untuk dijadikan perintah pembuat gambar AI. Deskripsi menjelaskan secara visual dan konkret: objek, tata letak, warna, dan label/angka yang tampil (maksimal 6 label pendek). Gaya diagram atau ilustrasi bersih berlatar putih, tanpa paragraf tulisan. Gambar harus benar-benar dibutuhkan untuk menjawab soal, dan semua informasi penting yang harus terbaca dari gambar wajib tertulis di deskripsi supaya kunci jawaban pasti cocok dengan gambar. Jangan memakai foto orang nyata, tokoh, atau merek. Field "teks" berisi pertanyaan yang diawali rujukan seperti "Perhatikan gambar berikut!" dan JANGAN menulis penanda gambar sendiri. Soal yang tidak berstimulus gambar mengisi "gambar": null.`;
 const DIALOG_RULE=`Aturan DIALOG: percakapan/dialog selalu ditaruh di field "bacaan", BUKAN di "teks". Tulis SETIAP giliran bicara pada baris baru (dipisah karakter \\n) dengan format "Nama: kalimat", sehingga dialog tampil turun ke bawah, tidak menyamping dalam satu baris. Field "teks" hanya berisi pertanyaannya (mis. "Perhatikan dialog di atas! ...").`;
 function buildPastePrompt(){const ak=$('autokey').checked;
  return `Kamu adalah asisten guru yang merapikan soal ujian ke format aplikasi CBT. Berikut teks soal yang ditempel guru (penomoran dan gaya penulisan bebas):
@@ -220,9 +224,9 @@ ${imgRule()}- Kunci jawaban: bila sudah ada di teks (di bawah soal, "Kunci:", "J
 ${SCHEMA}`}
 function buildPrompt(){const v=f=>$(f).value.trim();
  const rs=ROWS.map((r,i)=>({i:i+1,m:r.materi.trim(),c:rowCounts(r),n:rowN(r),r})).filter(x=>x.n>0&&x.m);
- const tot=rs.reduce((a,x)=>a+x.n,0),dlg=rs.some(x=>x.r.stim==='dialog'),tbl=rs.some(x=>x.r.stim==='tabel');
+ const tot=rs.reduce((a,x)=>a+x.n,0),dlg=rs.some(x=>x.r.stim==='dialog'),tbl=rs.some(x=>x.r.stim==='tabel'),gmb=rs.some(x=>x.r.stim==='gambar');
  const skema=rs.map(x=>{const f=TYPES.filter(t=>x.c[t]>0).map(t=>t+' '+x.c[t]).join(', ');
-  const st=x.r.stim==='dialog'?`semua soal materi ini berstimulus DIALOG; satu dialog dipakai ${x.r.per} soal berurutan`:x.r.stim==='bacaan'?`semua soal materi ini berstimulus TEKS BACAAN; satu bacaan dipakai ${x.r.per} soal berurutan`:x.r.stim==='tabel'?`semua soal materi ini berstimulus TABEL DATA; satu tabel dipakai ${x.r.per} soal berurutan`:'tanpa stimulus';
+  const st=x.r.stim==='dialog'?`semua soal materi ini berstimulus DIALOG; satu dialog dipakai ${x.r.per} soal berurutan`:x.r.stim==='bacaan'?`semua soal materi ini berstimulus TEKS BACAAN; satu bacaan dipakai ${x.r.per} soal berurutan`:x.r.stim==='tabel'?`semua soal materi ini berstimulus TABEL DATA; satu tabel dipakai ${x.r.per} soal berurutan`:x.r.stim==='gambar'?`semua soal materi ini berstimulus GAMBAR (ilustrasi/diagram); satu gambar dipakai ${x.r.per} soal berurutan`:'tanpa stimulus';
   return `Materi ${x.i}: ${x.m}\n  - Jumlah soal: ${x.n} (${f})\n  - Stimulus: ${st}`}).join('\n');
  return `Kamu adalah guru ahli pembuat soal ujian sekolah. Buat soal ujian dengan ketentuan:
 - Mata pelajaran: ${v('mapel')||'-'}; kelas/tingkat: ${v('kelas')||'-'}
@@ -231,8 +235,8 @@ function buildPrompt(){const v=f=>$(f).value.trim();
 ${skema}
 ${v('catatan')?'- Catatan: '+v('catatan')+'\n':''}
 Jenis soal: PG = pilihan ganda 1 jawaban benar (4-5 opsi); PGK = pilihan ganda kompleks, 2 atau lebih jawaban benar; BS = benar/salah atau setuju/tidak setuju; RB = 3-6 pernyataan yang digolongkan ke 2-4 kolom; ESSAY = uraian.
-Aturan: jangan membuat soal yang butuh gambar. ${tbl?'':'Jangan membuat soal yang butuh tabel. '}Pengecoh harus masuk akal. Satu jawaban benar yang pasti untuk PG. Setiap soal dalam satu kelompok stimulus memuat field "bacaan" dengan teks yang PERSIS sama (termasuk pemisah baris); soal tanpa stimulus mengisi "bacaan": null.
-${dlg?DIALOG_RULE+' Dialog terdiri dari 4-8 giliran bicara dan sesuai materi.\n':''}${tbl?TABLE_RULE+'\n':''}${SCHEMA}`}
+Aturan: soal pada materi yang bukan berstimulus GAMBAR tidak boleh membutuhkan gambar. ${tbl?'':'Jangan membuat soal yang butuh tabel. '}Pengecoh harus masuk akal. Satu jawaban benar yang pasti untuk PG. Setiap soal dalam satu kelompok stimulus memuat field "bacaan" dengan teks yang PERSIS sama (termasuk pemisah baris); soal tanpa stimulus mengisi "bacaan": null.
+${dlg?DIALOG_RULE+' Dialog terdiri dari 4-8 giliran bicara dan sesuai materi.\n':''}${tbl?TABLE_RULE+'\n':''}${gmb?GAMBAR_RULE+'\n':''}${SCHEMA}`}
 const STOPL=new Set(['note','example','answer','question','kunci','poin','bacaan','catatan','contoh','sumber','source','jawaban','soal','text','teks','dialog','conversation','keterangan','ket']);
 function normTabel(t){if(t&&!Array.isArray(t)&&Array.isArray(t.baris))t=t.baris;if(!Array.isArray(t))return null;const r=t.filter(Array.isArray).map(x=>x.map(c=>one(c).replace(/\|/g,'/')));if(!r.length)return null;const nc=Math.max(...r.map(x=>x.length));if(nc<1)return null;return r.map(x=>{while(x.length<nc)x.push('');return x})}
 function fixDialog(t){return t.split('\n').map(line=>{
@@ -254,7 +258,7 @@ async function generate(){const key=$('key').value.trim();if(!key)return say('Is
   const d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||('HTTP '+r.status));
   const c=d.candidates&&d.candidates[0];if(!c||!c.content)throw new Error('Gemini tidak mengembalikan jawaban'+(d.promptFeedback?' (diblokir: '+d.promptFeedback.blockReason+')':'')+'.');
   const items=parseJson(c.content.parts.map(p=>p.text||'').join(''));const w=[];if(MODE==='buat'){const exp=ROWS.filter(r=>r.materi.trim()).reduce((a,r)=>a+rowN(r),0);if(Array.isArray(items)&&items.length!==exp)w.push(`Jumlah soal dari Gemini ${items.length}, diminta ${exp}. Periksa lalu tambah atau kurangi manual.`);const sk=ROWS.filter(r=>!r.materi.trim()&&rowN(r)>0).length;if(sk)w.push(`${sk} materi tanpa teks materi dilewati.`)}if(items._cut||c.finishReason==='MAX_TOKENS')w.push(MODE==='paste'?'Jawaban terpotong, sebagian soal terakhir mungkin hilang. Tempel soal dalam beberapa bagian.':'Jawaban terpotong, sebagian soal terakhir mungkin hilang. Kurangi jumlah soal.');
-  $('out').value=toText(items,w);check();say(w.length?w.join('\n'):'Selesai. Periksa hasilnya, lalu unduh.',w.length?'warn':'ok');show('hasil')}
+  resetGen();$('out').value=toText(items,w);check();say(w.length?w.join('\n'):'Selesai. Periksa hasilnya, lalu unduh.',w.length?'warn':'ok');show('hasil')}
  catch(e){say('Gagal: '+e.message,'err')}finally{$('go').disabled=false}}
 const SUPM={'0':'⁰','1':'¹','2':'²','3':'³','4':'⁴','5':'⁵','6':'⁶','7':'⁷','8':'⁸','9':'⁹','+':'⁺','-':'⁻','−':'⁻','n':'ⁿ','(':'⁽',')':'⁾'},SUBM={'0':'₀','1':'₁','2':'₂','3':'₃','4':'₄','5':'₅','6':'₆','7':'₇','8':'₈','9':'₉','+':'₊','-':'₋','n':'ₙ'};
 const mapAll=(x,M)=>{const a=[...x];return a.every(c=>M[c])?a.map(c=>M[c]).join(''):null};
@@ -280,22 +284,23 @@ const L='ABCDE',one=s=>fixMath(String(s==null?'':s)).replace(/\s*\n+\s*/g,' ').t
 function toText(items,w){const o=[],aiK=[];let n=0,prev=null;const po=$('p_obj').value||10,pe=$('p_es').value||15;
  items.forEach(q=>{const b=q&&q.bacaan!=null?String(q.bacaan).trim():'';q._bc=(b&&!/^null$/i.test(b))?fixDialog(fixMath(b)):null;if(q._bc&&/\[\[G\d+\]\]/.test(q._bc)){q._bc=q._bc.replace(/\s*\[\[G\d+\]\]/g,'');if(!w._bg){w._bg=1;w.push('Gambar di teks bacaan dilepas (CBT tidak membaca gambar di bacaan). Pasang gambarnya pada soal yang memakainya.')}}if(!q._bc&&q.teks&&/\n/.test(String(q.teks))){const d=extractDialog(String(q.teks));if(d){q._bc=d.bac;q.teks=d.q}}});
  const tbMsg={Indonesia:'Perhatikan tabel berikut.',Inggris:'Study the table below.',Jawa:'Cermati tabel ing ngisor iki.'}[$('bahasa').value]||'Perhatikan tabel berikut.';
+ items.forEach(q=>{const g=q&&q.gambar!=null?one(q.gambar):'';q._gid=null;if(g&&!/^null$/i.test(g)){const gk=g.toLowerCase().replace(/\s+/g,' ');if(!GKEY[gk]){const id=newGid();GKEY[gk]=id;GEN[id]={desc:g,st:'idle',err:''}}q._gid=GKEY[gk]}});
  items.forEach(q=>{q._tb=normTabel(q&&q.tabel);if(q._tb&&!q._bc)q._bc=tbMsg;q._key=q._bc?q._bc+(q._tb?'\u0001'+JSON.stringify(q._tb):''):null});
  items.forEach((q,idx)=>{const T=String(q.type||'').toUpperCase();if(!['PG','PGK','BS','RB','ESSAY'].includes(T)){w.push('Jenis soal tidak dikenal dilewati: '+q.type);return}
   n++;const bc=q._bc,bk=bc?q._key:null;
   if(bc&&bk!==prev){let c=0;for(let j=idx;j<items.length&&items[j]._key===bk;j++)c++;
    o.push(`Bacaan (untuk ${c} soal): `+bc.split(/\n+/).map(x=>x.replace(/^\s*\d+[.)]\s+/,'')).join('\n'));if(q._tb)q._tb.forEach(r=>o.push('| '+r.join(' | ')+' |'))}prev=bk;
-  o.push(`${n}. [${T}] ${one(q.teks)}`);
+  o.push(`${n}. [${T}] ${one(q.teks)}${q._gid?' [['+q._gid+']]':''}`);
   if(T==='PG'||T==='PGK'||T==='BS'){const ops=(q.opsi||[]).slice(0,5).map(s=>one(s).replace(/^[A-E][.)]\s+/,''));if(T==='BS'&&!ops.length)ops.push('Benar','Salah');
    if(ops.length<2)w.push(`Soal ${n}: opsi kurang dari 2.`);ops.forEach((s,i)=>o.push(`${L[i]}. ${s}`));
    const k=(q.kunci||[]).map(x=>String(x).trim().toUpperCase().charAt(0)).filter(x=>L.includes(x)&&L.indexOf(x)<ops.length);
    if(!k.length)w.push(`Soal ${n} [${T}]: tanpa kunci (akan dinilai manual).`);else{if(T!=='PGK'&&k.length>1)w.push(`Soal ${n}: ${T} punya lebih dari 1 kunci.`);if(q.kunci_ai===true)aiK.push(n);o.push('Kunci: '+(T==='PGK'?k.join(', '):k[0]))}}
   else if(T==='RB'){const kol=(q.kolom||[]).map(one).filter(Boolean).slice(0,4);o.push('KOLOM: '+kol.join(' | '));
    (q.pernyataan||[]).forEach(p=>{if(!kol.includes(one(p.kolom)))w.push(`Soal ${n} [RB]: kolom "${p.kolom}" tidak cocok.`);o.push(`${one(p.teks).replace(/=/g,' sama dengan ')} = ${one(p.kolom)}`)})}
-  o.push('Poin: '+(T==='ESSAY'?pe:po))});if(aiK.length)w.push(`Kunci dibuat AI (bukan dari naskah) untuk ${aiK.length} soal: no. ${aiK.join(', ')}. Periksa sebelum dipakai.`);{const used=new Set(),bad=[];o.forEach(l=>{const m=l.match(/\[\[G\d+\]\]/g)||[];if(m.length>1)bad.push(l.slice(0,28));m.forEach(k=>{const id=k.slice(2,-2);used.add(id);if(!IMGS[id])w.push('Penanda '+k+' tidak punya gambar (hapus atau pasang manual).')})});if(bad.length)w.push('Lebih dari 1 gambar dalam satu baris (CBT hanya membaca 1): '+bad.slice(0,3).join(' | ')+'. Gabungkan gambar di Word.');const lost=Object.keys(IMGS).filter(k=>!used.has(k));if(lost.length)w.push('Gambar belum terpakai di hasil: '+lost.map(k=>'[['+k+']]').join(', ')+'. Tambahkan penandanya ke soal yang sesuai di kotak hasil.')}return o.join('\n')}
+  o.push('Poin: '+(T==='ESSAY'?pe:po))});if(aiK.length)w.push(`Kunci dibuat AI (bukan dari naskah) untuk ${aiK.length} soal: no. ${aiK.join(', ')}. Periksa sebelum dipakai.`);{const used=new Set(),bad=[];o.forEach(l=>{const m=l.match(/\[\[G\d+\]\]/g)||[];if(m.length>1)bad.push(l.slice(0,28));m.forEach(k=>{const id=k.slice(2,-2);used.add(id);if(!IMGS[id]&&!GEN[id])w.push('Penanda '+k+' tidak punya gambar (hapus atau pasang manual).')})});if(bad.length)w.push('Lebih dari 1 gambar dalam satu baris (CBT hanya membaca 1): '+bad.slice(0,3).join(' | ')+'. Gabungkan gambar di Word.');const lost=Object.keys(IMGS).filter(k=>!used.has(k));if(lost.length)w.push('Gambar belum terpakai di hasil: '+lost.map(k=>'[['+k+']]').join(', ')+'. Tambahkan penandanya ke soal yang sesuai di kotak hasil.')}if(Object.keys(GEN).length)w.push(Object.keys(GEN).length+' gambar stimulus belum dibuat. Buka menu Hasil lalu klik "Generate semua gambar" (atau per soal).');return o.join('\n')}
 function check(){const t=$('out').value,L2=t.split('\n'),c={};let exp=1,bad=[];
  L2.forEach(l=>{const m=l.match(/^(\d+)\.\s*\[(PG|PGK|BS|RB|ESSAY)\]/i);if(m){c[m[2].toUpperCase()]=(c[m[2].toUpperCase()]||0)+1;if(+m[1]!==exp)bad.push(`nomor ${m[1]} (harusnya ${exp})`);exp=+m[1]+1}});
- const tot=exp-1;$('badge').textContent=tot?tot:'';$('sum').innerHTML=tot?`<b>${tot} soal</b>: `+Object.entries(c).map(([k,v])=>k+' '+v).join(', ')+(bad.length?`<ul class="warn"><li>Nomor tidak berurutan: ${bad.slice(0,3).join('; ')}. Klik "Nomori ulang".</li></ul>`:''):''}
+ const tot=exp-1;$('badge').textContent=tot?tot:'';$('sum').innerHTML=tot?`<b>${tot} soal</b>: `+Object.entries(c).map(([k,v])=>k+' '+v).join(', ')+(bad.length?`<ul class="warn"><li>Nomor tidak berurutan: ${bad.slice(0,3).join('; ')}. Klik "Nomori ulang".</li></ul>`:''):'';renderGen()}
 function renumber(){let n=0;$('out').value=$('out').value.replace(/^\d+\.\s*(\[(?:PG|PGK|BS|RB|ESSAY)\])/gmi,(_,t)=>(++n)+'. '+t);check()}
 function copyOut(){navigator.clipboard.writeText($('out').value).then(()=>say('Disalin ke clipboard.','ok'),()=>{$('out').select();say('Pilih semua lalu salin manual (Ctrl+C).','warn')})}
 function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
@@ -357,10 +362,10 @@ async function prepImage(u8,ext,cr){
   if(blob.size>1500000){jp=true;let q=0.88;const f=flat();do{blob=await toB(f,'image/jpeg',q);q-=0.12}while(blob.size>1500000&&q>0.3)}
   return{bytes:new Uint8Array(await blob.arrayBuffer()),ext:jp?'jpeg':'png',mime:jp?'image/jpeg':'image/png',w:cw,h:ch}}catch(e){return null}}
 function u8b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
-function renderStrip(){const ids=Object.keys(IMGS);
+function renderStrip(){const ids=Object.keys(IMGS).filter(k=>!IMGS[k].gen);
  const h=ids.length?`<div class="card"><h2>Gambar dari file (${ids.length})</h2><p class="hint">Penanda <code>[[G1]]</code> di teks menunjukkan posisi gambar; jangan dihapus. Gambar dipasang kembali saat Unduh .docx.</p><div style="display:flex;flex-wrap:wrap;gap:10px">${ids.map(k=>`<figure style="margin:0;width:110px;text-align:center"><img src="${IMGS[k].url}" alt="" style="max-width:110px;max-height:80px;border:1px solid var(--line);border-radius:6px;background:#fff"><figcaption style="font-size:11px;color:var(--mut)">[[${k}]]</figcaption></figure>`).join('')}</div><div class="btns"><button type="button" onclick="clearImgs()">Hapus semua gambar</button></div></div>`:'';
  ['imgstrip1','imgstrip2','imgstrip3'].forEach(i=>{const e=$(i);if(e)e.innerHTML=h})}
-function clearImgs(){Object.values(IMGS).forEach(m=>{try{URL.revokeObjectURL(m.url)}catch(e){}});IMGS={};renderStrip()}
+function clearImgs(){Object.keys(IMGS).forEach(k=>{if(IMGS[k].gen)return;try{URL.revokeObjectURL(IMGS[k].url)}catch(e){}delete IMGS[k]});renderStrip()}
 async function readDocxUpload(inp){const f=inp.files&&inp.files[0];if(!f)return;
  if(!window.JSZip)return say('Pustaka JSZip belum termuat (perlu internet). Muat ulang halaman.','err');
  say('Membaca '+f.name+'…');
@@ -408,11 +413,56 @@ function docxBody(t,ctx){const L=t.split('\n').map(l=>l.trim()).filter(Boolean);
  while(i<L.length){if(isTb(L[i])){const rows=[];while(i<L.length&&isTb(L[i])){rows.push(L[i].slice(1,-1).split('|').map(c=>c.trim()));i++}h+=docxTbl(rows)+(i>=L.length?'<w:p/>':'')}
   else{h+=docxPara(L[i],ctx);i++}}return h}
 async function dlDocx(){const t=$('out').value.trim();if(!t)return say('Belum ada soal.','err');if(!window.JSZip)return say('Pustaka JSZip belum termuat (perlu internet). Gunakan Unduh .txt atau muat ulang halaman.','err');
+ const pend=[...new Set((t.match(GRE)||[]).map(m=>m.slice(2,-2)))].filter(k=>GEN[k]&&!IMGS[k]);if(pend.length&&!confirm(pend.length+' gambar stimulus belum dibuat, penandanya akan tertinggal sebagai teks di Word. Tetap unduh?'))return;
  const ctx={files:[],rid:{},n:0},body=docxBody(t,ctx);
  const z=new JSZip();z.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+(ctx.files.length?'<Default Extension="png" ContentType="image/png"/><Default Extension="jpg" ContentType="image/jpeg"/><Default Extension="jpeg" ContentType="image/jpeg"/>':'')+'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
  z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
  z.file('word/document.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>');
  if(ctx.files.length){z.file('word/_rels/document.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+ctx.files.map(f=>`<Relationship Id="rIdImg${ctx.files.indexOf(f)+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${f.name}"/>`).join('')+'</Relationships>');ctx.files.forEach(f=>z.file('word/media/'+f.name,f.bytes))}
  dl(await z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),fname()+'.docx')}
+
+/* ===== Gambar stimulus (dibuat AI setelah soal jadi) ===== */
+let GEN={},GKEY={},GENALL=false;
+function newGid(){let m=0;Object.keys(IMGS).concat(Object.keys(GEN)).forEach(k=>{const n=parseInt(k.slice(1),10);if(n>m)m=n});return 'G'+(m+1)}
+function resetGen(){Object.keys(GEN).forEach(k=>{if(IMGS[k]&&IMGS[k].gen){try{URL.revokeObjectURL(IMGS[k].url)}catch(e){}delete IMGS[k]}});GEN={};GKEY={}}
+function genUsage(){const u={};let n=0;$('out').value.split('\n').forEach(l=>{const m=l.match(/^(\d+)\.\s*\[(?:PG|PGK|BS|RB|ESSAY)\]/i);if(m)n=+m[1];(l.match(/\[\[G\d+\]\]/g)||[]).forEach(t=>{const k=t.slice(2,-2);if(GEN[k]&&n){u[k]=u[k]||[];if(!u[k].includes(n))u[k].push(n)}})});return u}
+function rng(a){a=a.slice().sort((x,y)=>x-y);const o=[];for(let i=0;i<a.length;){let j=i;while(j+1<a.length&&a[j+1]===a[j]+1)j++;o.push(j>i?(j>i+1?a[i]+'–'+a[j]:a[i]+', '+a[j]):''+a[i]);i=j+1}return o.join(', ')}
+function imgPrompt(d){return `Buat satu gambar untuk soal ujian sekolah (mata pelajaran ${$('mapel').value.trim()||'umum'}, kelas ${$('kelas').value.trim()||'-'}). ${d}\n\nGaya: ilustrasi/diagram bersih dan jelas, latar putih, komposisi landscape rasio sekitar 4:3, label teks singkat yang terbaca, tanpa watermark. Jangan menuliskan jawaban atau petunjuk jawaban pada gambar.`}
+function renderGen(){const el=$('gencard');if(!el)return;const u=genUsage(),ks=Object.keys(u).sort((a,b)=>Math.min(...u[a])-Math.min(...u[b]));
+ if(!ks.length){el.innerHTML='';return}
+ const todo=ks.filter(k=>GEN[k].st!=='done').length,busy=ks.some(k=>GEN[k].st==='busy');
+ el.innerHTML=`<div class="card"><h2>Gambar stimulus (${ks.length})</h2>
+<div class="btns" style="margin:0 0 6px"><button class="p" type="button" ${busy||GENALL?'disabled':''} onclick="genAll()">${GENALL?'Sedang membuat…':todo?'Generate semua gambar ('+todo+')':'Buat ulang semua gambar'}</button></div>
+<p class="hint">Deskripsi gambar boleh diedit sebelum digenerate. Gambar yang dipakai beberapa soal hanya dibuat sekali dan dipasang di akhir teks tiap soal tersebut (aturan CBT: gambar tidak boleh di bacaan). Gambar tidak tersimpan bila halaman dimuat ulang, jadi unduh .docx setelah selesai.</p>
+${ks.map(k=>{const g=GEN[k],im=IMGS[k],b=g.st==='busy';return `<div class="mrow"><div class="mh"><b>Soal ${rng(u[k])}</b><span class="hint">[[${k}]] ${b?'· membuat…':g.st==='done'?'· selesai':g.st==='err'?'· gagal':'· belum dibuat'}</span></div>
+<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><div style="width:180px;min-height:110px;border:1px dashed var(--line);border-radius:8px;background:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mut);text-align:center">${im?`<img src="${im.url}" alt="" style="max-width:100%;max-height:170px;border-radius:6px">`:(b?'Membuat gambar…':'Belum ada gambar')}</div>
+<div style="flex:1;min-width:220px"><label style="margin-top:0">Deskripsi gambar</label><textarea rows="4" oninput="GEN['${k}'].desc=this.value">${esc(g.desc)}</textarea>
+${g.err?`<div class="err" style="font-size:12px;margin-top:4px">${esc(g.err)}</div>`:''}
+<div class="btns"><button class="p" type="button" ${b||GENALL?'disabled':''} onclick="genBtn('${k}')">${im?'Generate ulang':'Generate gambar'}</button>${im?`<button type="button" ${b?'disabled':''} onclick="delGen('${k}')">Hapus gambar</button>`:''}</div></div></div></div>`}).join('')}</div>`}
+async function genOne(k){const g=GEN[k];if(!g||g.st==='busy')return false;
+ g.st='busy';g.err='';renderGen();
+ try{const key=$('key').value.trim();if(!key)throw new Error('Isi API key dulu.');if(!String(g.desc).trim())throw new Error('Deskripsi gambar kosong.');
+  const model=$('imodel').value.trim()||'gemini-2.5-flash-image';saveSettings();
+  const r=await fetch(API+'models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{role:'user',parts:[{text:imgPrompt(g.desc.trim())}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||('HTTP '+r.status));
+  const c=d.candidates&&d.candidates[0],parts=(c&&c.content&&c.content.parts)||[];
+  const p=parts.find(x=>x.inlineData||x.inline_data);
+  if(!p){const tx=parts.map(x=>x.text||'').join(' ').trim();throw new Error('Model tidak mengembalikan gambar'+(tx?': '+tx.slice(0,140):(d.promptFeedback?' (diblokir: '+d.promptFeedback.blockReason+')':''))+'. Pastikan Model gambar di menu API & Model benar.')}
+  const idt=p.inlineData||p.inline_data,mt=idt.mimeType||idt.mime_type||'image/png',ext=/jpe?g/.test(mt)?'jpg':/webp/.test(mt)?'webp':'png';
+  const bin=atob(idt.data),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+  const m=await prepImage(u8,ext,null);if(!m)throw new Error('Gambar hasil tidak bisa diproses browser.');
+  const W=4320000;m.cx=W;m.cy=Math.round(W*m.h/m.w);m.b64=u8b64(m.bytes);m.url=URL.createObjectURL(new Blob([m.bytes],{type:m.mime}));m.gen=1;
+  if(IMGS[k]){try{URL.revokeObjectURL(IMGS[k].url)}catch(e){}}
+  IMGS[k]=m;g.st='done';return true}
+ catch(e){g.st='err';g.err=e.message;return false}
+ finally{renderGen()}}
+async function genBtn(k){const ok=await genOne(k);say(ok?'Gambar dibuat. Periksa dulu, lalu Unduh .docx.':'Gagal membuat gambar: '+GEN[k].err,ok?'ok':'err')}
+function delGen(k){if(IMGS[k]){try{URL.revokeObjectURL(IMGS[k].url)}catch(e){}delete IMGS[k]}if(GEN[k]){GEN[k].st='idle';GEN[k].err=''}renderGen()}
+async function genAll(){if(GENALL)return;if(!$('key').value.trim())return say('Isi API key dulu.','err');
+ const ks=Object.keys(genUsage()).filter(k=>GEN[k].st!=='done'&&GEN[k].st!=='busy');
+ if(!ks.length)return say('Semua gambar sudah dibuat. Pakai "Generate ulang" pada soal tertentu bila perlu.','ok');
+ GENALL=true;renderGen();let ok=0,bad=0;
+ for(let i=0;i<ks.length;i++){say(`Membuat gambar ${i+1} dari ${ks.length}…`);(await genOne(ks[i]))?ok++:bad++}
+ GENALL=false;renderGen();say(bad?`${ok} gambar dibuat, ${bad} gagal. Lihat pesan di tiap soal, lalu klik Generate gambar untuk mengulang yang gagal.`:`${ok} gambar selesai dibuat. Periksa, lalu Unduh .docx.`,bad?'warn':'ok')}
 renderRows();show($('key').value.trim()?'home':'api');
 </script></body></html>
