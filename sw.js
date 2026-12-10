@@ -4,7 +4,7 @@
  *  - Library CDN & font            : "cache dulu, perbarui di latar" (disalin saat pemasangan pertama).
  *  - Data Supabase                 : TIDAK ditangani di sini; disalin oleh pwa-offline.js (IndexedDB).
  * Naikkan VERSI untuk membersihkan cache lama. */
-var VERSI = 'pdp-v26';
+var VERSI = 'pdp-v27';
 var LOKAL = [
  "admin.html",
  "akses-guard.js",
@@ -103,6 +103,7 @@ var LOKAL = [
  "assets/kartu/penyusun-soal.webp",
  "assets/kartu/presensi.webp",
  "assets/kartu/rpp-maker.webp",
+ "assets/kartu/spmb.webp",
  "assets/kartu/supervisi.webp",
  "assets/logo.png",
  "assets/logo-kemdikdasmen.png",
