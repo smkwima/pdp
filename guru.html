@@ -41,6 +41,7 @@
 <script src="ijin-notif.js?v=2" defer></script>
 <script src="foto-profil.js?v=4" defer></script>
 <script src="pengingat-guru.js?v=4" defer></script>
+<script src="cek-nilai-capaian.js?v=1" defer></script>
 </head>
 <body>
 
@@ -378,6 +379,24 @@
         });
       });
       menuMengajar.appendChild(itemTengahSemester);
+
+      // Menu paling bawah di grup Intrakurikuler: Cek Nilai & Capaian (hanya melihat).
+      var itemCek = document.createElement('a');
+      itemCek.href = '#';
+      itemCek.className = 'menu-item';
+      itemCek.id = 'menuCekNilaiCapaian';
+      itemCek.innerHTML = '<i data-lucide="clipboard-check" class="menu-icon"></i><span class="menu-item__title">Cek Nilai &amp; Capaian</span>';
+      itemCek.addEventListener('click', function (e) {
+        e.preventDefault();
+        setActiveMenuItem(itemCek);
+        renderPilihMapelKelas({
+          title: 'Cek Nilai & Capaian Pembelajaran',
+          desc: 'Pilih mapel, lalu pilih kelas, untuk melihat rekap nilai, status ketuntasan, dan Capaian Pembelajaran siswa (hanya melihat, tidak mengubah data).',
+          list: penugasan,
+          onPilih: renderCekNilaiCapaian
+        });
+      });
+      menuMengajar.appendChild(itemCek);
       if (window.lucide) lucide.createIcons();
 
       menuTujuan.innerHTML = '';
@@ -7191,6 +7210,50 @@
           for (var i = 0; i < jumlahSiswa; i++) parts.push(htmlDataSekolah());
           jalankanCetakHalaman('cetakDataSekolahPrint', parts, judul, this);
         });
+      }
+    }
+
+    // ================= GURU MAPEL: Cek Nilai & Capaian (hanya melihat) =================
+    // Logika tampilan ada di cek-nilai-capaian.js. Di sini hanya menyiapkan
+    // daftar siswa (aturan sama dengan Input Nilai: mapel agama_spesifik hanya
+    // menampilkan siswa seagama) lalu menyerahkannya ke modul tersebut.
+    async function renderCekNilaiCapaian(p) {
+      content.innerHTML = renderPlaceholder('Memuat...', 'Mengambil nilai kelas ' + escapeHtml(p.kelas.nama) + '.');
+      if (!window.CekNilaiCapaian) {
+        content.innerHTML = renderPlaceholder('Modul belum termuat', 'File cek-nilai-capaian.js belum termuat. Muat ulang halaman (Ctrl+F5) lalu coba lagi.');
+        return;
+      }
+      var siswaListSemua = await ambilSiswaKelas(p.kelas.id);
+      var siswaList = p.mapel.agama_spesifik
+        ? siswaListSemua.filter(function (s) { return s.agama === p.mapel.agama_spesifik; })
+        : siswaListSemua;
+      if (!siswaList.length) {
+        content.innerHTML = renderPlaceholder('Cek Nilai — ' + escapeHtml(p.mapel.nama),
+          p.mapel.agama_spesifik
+            ? 'Tidak ada siswa beragama ' + escapeHtml(p.mapel.agama_spesifik) + ' di kelas ' + escapeHtml(p.kelas.nama) + ' pada tahun ajaran ini.'
+            : 'Belum ada siswa yang ditempatkan di kelas ' + escapeHtml(p.kelas.nama) + ' pada tahun ajaran ini.');
+        return;
+      }
+      try {
+        await window.CekNilaiCapaian.render({
+          content: content,
+          p: p,
+          user: user,
+          tahunAktif: tahunAktif,
+          semesterKe: hitungSemesterKe(p.kelas.tingkat, tahunAktif.semester),
+          siswaList: siswaList,
+          escapeHtml: escapeHtml,
+          rapikanDeskripsiTp: rapikanDeskripsiTp,
+          gabungTujuanNaratif: gabungTujuanNaratif,
+          onBukaInput: function () {
+            var itemInput = document.querySelector('#menuMengajar .menu-item');
+            if (itemInput) setActiveMenuItem(itemInput);
+            renderInputNilai(p);
+          }
+        });
+      } catch (err) {
+        console.error('Cek Nilai & Capaian gagal:', err);
+        content.innerHTML = renderPlaceholder('Gagal memuat', 'Terjadi kendala saat membaca nilai. Muat ulang halaman lalu coba lagi.');
       }
     }
 
