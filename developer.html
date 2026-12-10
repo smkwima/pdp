@@ -24,7 +24,7 @@
 <script src="pwa-offline.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js?v=3"></script>
-<script src="akses-guard.js?v=11"></script>
+<script src="akses-guard.js?v=12"></script>
 <script src="mobile.js?v=2" defer></script>
 <style>
   .ak-row { display:grid; grid-template-columns: 220px 1fr; gap:14px; align-items:center; padding:14px 16px; background:#fff; border:1px solid #e2e8f0; border-radius:12px; margin-bottom:10px; }
@@ -330,6 +330,7 @@
     presiswa: ['admin', 'guru', 'kepsek'],
     rpp: ['admin', 'guru'],
     asesmen: ['admin', 'guru', 'staf'],
+    spmb: ['admin', 'guru', 'kepsek', 'staf'],
     soalbantu: ['admin', 'guru'],
     sup: ['admin', 'guru', 'kepsek', 'pengawas'],
     kin: ['admin', 'guru', 'kepsek', 'staf', 'pengawas'],
@@ -1260,7 +1261,7 @@
     var h = '<div class="pop-grid">' + kolom('guru', 'Guru') + kolom('staf', 'Staf') + '</div>';
 
     // Aplikasi link luar: dihitung dari jumlah klik di portal (tidak ada data lama terbuka)
-    var NAMA_LUAR = { 'gurumalas': 'GuruMalasMasakini', 'rekap-fingerprint': 'Rekap Absen Fingerprint', 'rpp-maker': 'RPP Maker', 'asesmen': 'Asesmen (CBT)' };
+    var NAMA_LUAR = { 'gurumalas': 'GuruMalasMasakini', 'rekap-fingerprint': 'Rekap Absen Fingerprint', 'rpp-maker': 'RPP Maker', 'asesmen': 'Asesmen (CBT)', 'spmb': 'SPMB' };
     var rk = await supabaseClient.rpc('dev_klik_aplikasi_luar', { p_hari: popHari, p_peran: ['guru', 'staf'] });
     if (!document.getElementById('popIsi')) return;
     h += '<div style="border-top:1px solid #e2e8f0;margin:16px 0 12px;"></div>' +

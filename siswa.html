@@ -24,7 +24,8 @@
 <script src="pwa-offline.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-client.js?v=3"></script>
-<script src="akses-guard.js?v=10"></script>
+<script src="akses-guard.js?v=12"></script>
+<script src="spmb-launcher.js?v=1"></script>
 <script src="jadwal-kegiatan.js?v=1"></script>
 <script src="bukuinduk-fields.js?v=2"></script>
 <script src="bukuinduk-core.js?v=19"></script>
@@ -467,6 +468,10 @@
       kartu('pelanggaran', 'app-card--merah', 'shield-alert', 'Lihat Catatan Pelanggaran', 'Catatan pelanggaran dan pembinaan kedisiplinan dari sekolah, lengkap dengan poinnya.') +
       kartu('pengaduan', 'app-card--merah', 'megaphone', 'Pengaduan', 'Lapor bullying atau pelanggaran lain. Laporan hanya dibaca Admin dan Kepala Sekolah.') +
       kartu('pengajuan', '', 'pencil-line', 'Pengajuan Pembetulan Data', 'Ada data dirimu yang keliru? Betulkan lalu ajukan ke wali kelas untuk disetujui.') +
+      '<a href="#" class="app-card app-card--hijau" data-sso="spmb">' +
+        '<div class="app-card__icon"><i data-lucide="user-plus"></i></div>' +
+        '<div class="app-card__title">SPMB</div><div class="app-card__desc">Isi target calon siswa baru untuk SPMB. Masuk otomatis dengan akunmu.</div>' +
+        '<i data-lucide="chevron-right" class="sw-chev"></i></a>' +
       '</div>' +
       '<div class="panel-note sw-nota" style="margin-top:18px;">Kata sandi awal semua siswa sama. Demi keamanan, segera ganti lewat menu <b>Ganti Kata Sandi</b> (di HP: <b>Lainnya → Ganti Kata Sandi</b>). ' +
       'Kalau ada data yang keliru, sampaikan ke wali kelas.</div>';
@@ -1315,6 +1320,7 @@
     { v: 'pelanggaran', t: 'Lihat Catatan Pelanggaran', k: 'Pelanggaran', i: 'shield-alert' },
     { v: 'pengaduan',   t: 'Pengaduan (Bullying & Pelanggaran)', k: 'Pengaduan', i: 'megaphone' },
     { v: 'pengajuan',   t: 'Pengajuan Pembetulan Data', k: 'Pembetulan', i: 'pencil-line' },
+    { v: 'spmb',       t: 'SPMB (Penerimaan Murid Baru)', k: 'SPMB', i: 'user-plus' },
     { v: 'sandi',      t: 'Ganti Kata Sandi',     k: 'Sandi',    i: 'key-round' }
   ];
   var BATAS_NAV = 4;
@@ -1380,6 +1386,8 @@
   }
 
   function tampilkan(view) {
+    // SPMB bukan halaman di sini: membuka kotak pilihan masuk SPMB (siswa otomatis), halaman yang sedang dibuka tetap.
+    if (view === 'spmb') { if (window.SpmbLauncher) SpmbLauncher.buka(); return; }
     if (!VIEWS[view]) view = 'beranda';
     tandaiNavAktif(view);
     if (location.hash !== '#' + view) { try { history.replaceState(null, '', '#' + view); } catch (e) { /* abaikan */ } }

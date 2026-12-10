@@ -30,6 +30,7 @@
     { grup: 'Akademik',           href: 'admin.html',            ikon: 'file-text',           judul: 'E-Rapor' },
     { grup: 'Akademik',           href: 'guru-penugasan.html',   ikon: 'users-round',         judul: 'Guru & Penugasan' },
     { grup: 'Akademik',           href: 'pkl.html',              ikon: 'briefcase-business',  judul: 'Nilai PKL' },
+    { grup: 'Akademik',           href: '#', sso: 'spmb',          ikon: 'user-plus',           judul: 'SPMB' },
     { grup: 'Pembinaan & Mutu',   href: 'supervisi-admin.html',  ikon: 'clipboard-check',     judul: 'Supervisi' },
     { grup: 'Pembinaan & Mutu',   href: 'kinerja.html',          ikon: 'award',               judul: 'Kinerja Guru' },
     { grup: 'Pembinaan & Mutu',   href: 'penilaian-rekan.html',  ikon: 'users',               judul: 'Penilaian Rekan' },
@@ -53,6 +54,8 @@
   ];
   // Halaman yang tidak boleh dibuka pengawas -> kembali ke Beranda.
   var BLOK_PENGAWAS = ['bukuinduk-admin.html', 'bukuinduk-guru.html', 'penilaian-rekan.html', 'pelanggaran.html', 'pengaduan.html', 'disiplin.html', 'ijin.html', 'penugasan-admin.html', 'log-admin.html', 'pengaturan-admin.html', 'riwayat-pengingat.html', 'predikat-guru.html'];
+  // pemilih peran SPMB (hanya dipakai Kepala Sekolah; Pengawas tidak punya menu SPMB)
+  if (!window.SpmbLauncher && !document.getElementById('spmbLauncherScript')) { var sl2 = document.createElement('script'); sl2.id = 'spmbLauncherScript'; sl2.src = 'spmb-launcher.js?v=1'; document.head.appendChild(sl2); }
   var PERAN = 'kepsek';
   var LABEL = { kepsek: 'Kepala Sekolah', pengawas: 'Pengawas Sekolah' };
 
@@ -118,6 +121,7 @@
       }
       var aktif = a.href === berkas;
       h += '<a href="' + a.href + '" class="menu-item' + (aktif ? ' menu-item--active' : '') + '"' +
+        (a.sso ? ' data-sso="' + a.sso + '"' : '') +
         (a.luar ? ' target="_blank" rel="noopener"' : '') +
         (aktif ? ' aria-current="page"' : '') + '>' +
         '<i data-lucide="' + a.ikon + '" class="menu-icon"></i>' +

@@ -36,6 +36,7 @@
   IKON.soalbantu = '<path d="M11 6h10"/><path d="M11 12h10"/><path d="M11 18h10"/><path d="m3 5 1.5 1.5L7 4"/><path d="m3 11 1.5 1.5L7 10"/><path d="m3 17 1.5 1.5L7 16"/>';
   IKON.presiswa = '<path d="m16 11 2 2 4-4"/><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>';
   IKON.set = '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>';
+  IKON.spmb = '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/>';
   IKON.log = '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>';
 
   IKON.rekan = '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>';
@@ -85,6 +86,7 @@
       { k: 'gp',    label: 'Guru',        judul: 'Guru & Penugasan',    href: (role === 'kepsek' || role === 'pengawas') ? 'guru-penugasan.html' : 'penugasan-admin.html', warna: 'biru', hanyaPimpinan: true },
       { k: 'pkl',   label: 'PKL',         judul: 'Nilai PKL',           href: 'pkl.html', warna: 'biru' },
       { k: 'rpp',   label: 'RPP Maker',   judul: 'RPP Maker',           href: '#', sso: true, warna: 'ungu' },
+      { k: 'spmb',  label: 'SPMB',        judul: 'SPMB',                href: '#', sso: 'spmb', warna: 'hijau', sheetSaja: true, bukanPengawas: true },
       { k: 'sup',   label: 'Supervisi',   judul: 'Supervisi',           href: admin ? 'supervisi-admin.html' : 'supervisi.html', warna: 'ungu' },
       { k: 'kin',   label: 'Kinerja',     judul: admin ? 'Kinerja Guru' : 'Kinerja Saya', href: 'kinerja.html', warna: 'oranye' },
       { k: 'rekan', label: 'Rekan',       judul: 'Penilaian Rekan',     href: 'penilaian-rekan.html', warna: 'ungu' },
@@ -106,7 +108,7 @@
       return menu.filter(function (it) { return it.k === 'kin' || it.k === 'rekan' || it.k === 'ijin' || it.k === 'presensi'; });
     }
     return menu.filter(function (it) {
-      if (role === 'pengawas' && ['bi', 'pel', 'pgd', 'ijin', 'disiplin', 'rpp', 'rekan', 'presensi', 'presiswa'].indexOf(it.k) >= 0) return false; // pengawas: tanpa data siswa/pegawai pribadi
+      if (role === 'pengawas' && ['bi', 'pel', 'pgd', 'ijin', 'disiplin', 'rpp', 'rekan', 'presensi', 'presiswa', 'spmb'].indexOf(it.k) >= 0) return false; // pengawas: tanpa data siswa/pegawai pribadi
       if (it.hanyaGuruAdmin && role !== 'guru' && role !== 'admin') return false;
       if (it.hanyaCatatan && role !== 'kepsek' && role !== 'pengawas') return false;
       if (it.hanyaAdmin && role !== 'admin') return false;
@@ -195,6 +197,12 @@
 
   // pemuat modul RPP Maker (masuk otomatis tanpa login ulang), dipakai tombol RPP Maker
   function pastikanRppLauncher() {
+    if (!window.SpmbLauncher && !document.getElementById('spmbLauncherScript')) { // pemilih peran SPMB
+      var sl2 = document.createElement('script');
+      sl2.id = 'spmbLauncherScript';
+      sl2.src = 'spmb-launcher.js?v=1';
+      document.head.appendChild(sl2);
+    }
     if (window.__rppLauncher || document.getElementById('rppLauncherScript')) return;
     var sl = document.createElement('script');
     sl.id = 'rppLauncherScript';
@@ -203,7 +211,7 @@
   }
 
   function ikonSvg(k) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + IKON[k] + '</svg>'; }
-  function atributSso(it) { return (it.sso ? ' data-sso="rpp"' : '') + ((it.luar || it.chrome) ? ' target="_blank" rel="noopener"' : '') + (it.chrome ? ' data-chrome="1"' : ''); }
+  function atributSso(it) { return (it.sso ? ' data-sso="' + (it.sso === 'spmb' ? 'spmb' : 'rpp') + '"' : '') + ((it.luar || it.chrome) ? ' target="_blank" rel="noopener"' : '') + (it.chrome ? ' data-chrome="1"' : ''); }
 
   // ---------- render ----------
   var rolePakai = 'guru';

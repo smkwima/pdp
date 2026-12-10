@@ -44,7 +44,7 @@
   // Halaman tanpa kode aplikasi, tetapi tetap ikut mode pemeliharaan & pengumuman.
   var HALAMAN_UMUM = { 'riwayat-pengingat.html': 1, 'predikat-guru.html': 1, 'portal.html': 1, 'siswa.html': 1, 'developer.html': 1 };
   // Dipakai portal: tautan kartu -> kode aplikasi (RPP Maker tidak punya halaman, href '#').
-  var KODE_DARI_JUDUL = { 'RPP Maker': 'rpp', 'Asesmen': 'asesmen', 'GuruMalasMasakini': 'gurumalas' };
+  var KODE_DARI_JUDUL = { 'RPP Maker': 'rpp', 'Asesmen': 'asesmen', 'SPMB': 'spmb', 'GuruMalasMasakini': 'gurumalas' };
 
   function berkasSekarang() {
     var b = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
@@ -364,7 +364,8 @@
     { kode: 'gurumalas',         cocok: 'shohibularham-28.github.io/gurumalas' },
     { kode: 'rekap-fingerprint', cocok: 'wima15.github.io/rekap-presensi' },
     { kode: 'rpp-maker',         cocok: 'wima15.github.io/rpp-maker', sso: 'rpp' },
-    { kode: 'asesmen',           cocok: 'smkwima.github.io/cbtwima',  sso: 'ujian' }
+    { kode: 'asesmen',           cocok: 'smkwima.github.io/cbtwima',  sso: 'ujian' },
+    { kode: 'spmb',              cocok: 'smkwima.github.io/spmb',     sso: 'spmb' }
   ];
   var klikLuarTerpasang = false, klikLuarTerakhir = {};
   function pasangKlikLuar() {

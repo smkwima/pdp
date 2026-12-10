@@ -20,6 +20,9 @@
   // pemuat modul RPP Maker (masuk otomatis tanpa login ulang)
   if (!window.__rppLauncher) { var sl = document.createElement('script'); sl.src = 'rpp-launcher.js'; document.head.appendChild(sl); }
 
+  // pemilih peran SPMB (Siswa / Wali Kelas otomatis, Panitia / Admin manual)
+  if (!window.SpmbLauncher && !document.getElementById('spmbLauncherScript')) { var sl2 = document.createElement('script'); sl2.id = 'spmbLauncherScript'; sl2.src = 'spmb-launcher.js?v=1'; document.head.appendChild(sl2); }
+
   var APP_GURU = [
     { href: 'portal.html',          judul: 'Menu Utama',          ikon: 'layout-grid',        warna: 'teal',   desc: 'Beranda semua aplikasi' },
     { href: 'guru.html',            judul: 'E-Rapor',             ikon: 'file-text',          warna: 'hijau',  desc: 'Nilai, presensi & cetak rapor' },
@@ -27,6 +30,7 @@
     { href: 'pkl.html',             judul: 'Nilai PKL',           ikon: 'briefcase-business', warna: 'biru',   desc: 'Pengolahan nilai PKL' },
     { href: '#', sso: true, judul: 'RPP Maker', ikon: 'sparkles', warna: 'ungu', desc: 'Susun RPM, LKPD, ATP & Prota/Prosem' },
     { href: '#', sso: 'ujian', judul: 'Asesmen', ikon: 'monitor-check', warna: 'biru', desc: 'Ujian online: masuk sebagai guru/staf, panitia, atau admin' },
+    { href: '#', sso: 'spmb', judul: 'SPMB', ikon: 'user-plus', warna: 'hijau', desc: 'Penerimaan murid baru: masuk sebagai siswa, wali kelas, panitia, atau admin' },
     { href: 'penyusun-soal.html', judul: 'Alat Bantu Penyusun Soal', ikon: 'list-checks', warna: 'biru', desc: 'Susun soal format CBT dengan Gemini' },
     { href: 'supervisi.html',       judul: 'Supervisi',           ikon: 'clipboard-check',    warna: 'ungu',   desc: 'Jadwal & form supervisi' },
     { href: 'kinerja.html',         judul: 'Kinerja Saya',        ikon: 'award',              warna: 'oranye', desc: 'Ajukan bukti kinerja ke Kepala Sekolah' },
@@ -39,6 +43,7 @@
   ];
   var APP_STAF = [
     { href: '#', sso: 'ujian', judul: 'Asesmen', ikon: 'monitor-check', warna: 'biru', desc: 'Ujian online: masuk sebagai guru/staf, panitia, atau admin' },
+    { href: '#', sso: 'spmb', judul: 'SPMB', ikon: 'user-plus', warna: 'hijau', desc: 'Penerimaan murid baru: masuk sebagai siswa, wali kelas, panitia, atau admin' },
     { href: 'kinerja.html',         judul: 'Kinerja Saya',        ikon: 'award',              warna: 'oranye', desc: 'Tulis & ajukan bukti kinerja ke Kepala Sekolah' },
     { href: 'penilaian-rekan.html', judul: 'Penilaian Rekan',     ikon: 'users',              warna: 'ungu',   desc: 'Nilai rekan secara anonim' },
     { href: 'presensi.html', judul: 'Presensi',          ikon: 'map-pin',            warna: 'hijau',  desc: 'Presensi datang & pulang (selfie + lokasi)' },
@@ -53,6 +58,7 @@
     { href: 'pkl.html',               judul: 'Nilai PKL',           ikon: 'briefcase-business', warna: 'biru',   desc: 'Pembimbing, penguji & rekap' },
     { href: '#', sso: true, judul: 'RPP Maker', ikon: 'sparkles', warna: 'ungu', desc: 'Susun RPM, LKPD, ATP & Prota/Prosem' },
     { href: '#', sso: 'ujian', judul: 'Asesmen', ikon: 'monitor-check', warna: 'biru', desc: 'Ujian online: masuk sebagai guru/staf, panitia, atau admin' },
+    { href: '#', sso: 'spmb', judul: 'SPMB', ikon: 'user-plus', warna: 'hijau', desc: 'Penerimaan murid baru: masuk sebagai siswa, wali kelas, panitia, atau admin' },
     { href: 'penyusun-soal.html', judul: 'Alat Bantu Penyusun Soal', ikon: 'list-checks', warna: 'biru', desc: 'Susun soal format CBT dengan Gemini' },
     { href: 'supervisi-admin.html',   judul: 'Supervisi',           ikon: 'clipboard-check',    warna: 'ungu',   desc: 'Jadwal, form & data supervisi' },
     { href: 'kinerja.html',           judul: 'Kinerja Guru',        ikon: 'award',              warna: 'oranye', desc: 'Pantau & beri jempol bukti kinerja' },
@@ -134,7 +140,7 @@
     wrap.className = 'as-wrap';
     var items = daftar.map(function (a) {
       var aktif = a.href.toLowerCase() === kini;
-      return '<a class="as-item' + (aktif ? ' is-aktif' : '') + (a.kunciPesan ? ' is-kunci' : '') + '" href="' + esc(a.href) + '"' + (a.kunciPesan ? ' data-as-kunci="' + esc(a.kunciPesan) + '" style="opacity:.55;"' : '') + (a.sso ? ' data-sso="' + (a.sso === 'ujian' ? 'ujian' : 'rpp') + '"' : '') + (a.luar || a.chrome ? ' target="_blank" rel="noopener"' : '') + (a.chrome ? ' data-chrome="1"' : '') + (aktif ? ' aria-current="page"' : '') + '>' +
+      return '<a class="as-item' + (aktif ? ' is-aktif' : '') + (a.kunciPesan ? ' is-kunci' : '') + '" href="' + esc(a.href) + '"' + (a.kunciPesan ? ' data-as-kunci="' + esc(a.kunciPesan) + '" style="opacity:.55;"' : '') + (a.sso ? ' data-sso="' + (a.sso === 'ujian' ? 'ujian' : (a.sso === 'spmb' ? 'spmb' : 'rpp')) + '"' : '') + (a.luar || a.chrome ? ' target="_blank" rel="noopener"' : '') + (a.chrome ? ' data-chrome="1"' : '') + (aktif ? ' aria-current="page"' : '') + '>' +
         '<span class="as-ic as-ic--' + a.warna + '"><i data-lucide="' + a.ikon + '"></i></span>' +
         '<span style="min-width:0;"><span class="as-t">' + esc(a.judul) + (aktif ? '<span class="as-now">Dibuka</span>' : '') + '</span>' +
         '<span class="as-d" style="display:block;">' + esc(a.desc) + '</span></span></a>';
