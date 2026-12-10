@@ -3,16 +3,15 @@
  * Pintu masuk SPMB dari PDP (konsep sama seperti Asesmen).
  * Tautan SPMB (atribut data-sso="spmb") dicegat:
  *
- *   Akun siswa         -> LANGSUNG masuk Portal Siswa SPMB, tanpa kotak pilihan.
- *   Akun guru          -> LANGSUNG masuk Portal Guru SPMB: lihat pendaftar, input calon siswa,
- *                         edit/hapus data miliknya sendiri. Bila ia wali kelas (tahun ajaran aktif),
- *                         tab "Target Siswa Kelas" muncul otomatis.
- *   Akun Kepala Sekolah -> LANGSUNG masuk Portal Kepala Sekolah SPMB (hanya lihat data calon siswa).
- *   Staf, Admin, Developer -> muncul pilihan:
- *     Wali Kelas  -> OTOMATIS. Aktif bila punya penugasan wali kelas pada tahun ajaran aktif.
- *     Panitia     -> login MANUAL (kata sandi panitia) di tab baru.
- *     Admin       -> login MANUAL (kata sandi admin) di tab baru.
- *   (Guru/KS yang juga panitia/admin SPMB: tautan "Panitia / Admin" ada di bawah halaman portalnya.)
+ *   Akun siswa          -> LANGSUNG masuk Portal Siswa SPMB, tanpa kotak pilihan.
+ *   Guru, Kepala Sekolah, Staf, Admin -> muncul pilihan masuk sebagai:
+ *     Guru / Kepala Sekolah -> OTOMATIS.
+ *        Guru : lihat pendaftar, input calon siswa, edit/hapus data miliknya sendiri;
+ *               bila wali kelas (tahun ajaran aktif) ada tab "Target Siswa Kelas".
+ *        KS   : hanya lihat data calon siswa yang sudah terinput.
+ *        (Staf/Admin: pilihan otomatis "Wali Kelas" bila punya penugasan wali kelas.)
+ *     Panitia  -> login MANUAL (kata sandi panitia) di tab baru. (guru bisa ditugaskan sebagai panitia)
+ *     Admin    -> login MANUAL (kata sandi admin) di tab baru.
  *
  * Masuk otomatis: token sesi PDP dibawa lewat bagian # pada URL (tidak ikut dikirim ke
  * server hosting dan langsung dihapus dari alamat oleh SPMB), lalu SPMB menukarnya ke
@@ -114,9 +113,19 @@
   function tampilkanPilihan(info) {
     pasangGaya();
     var punyaWali = info.wali.length > 0;
+    var pertama;
+    if (info.peran === 'guru') {
+      pertama = { k: 'guru', warna: 'teal', ikon: '🧑‍🏫', nama: 'Guru', tag: 'Otomatis', nonaktif: false,
+        desc: 'Lihat pendaftar, input calon siswa, edit/hapus data sendiri.' + (punyaWali ? ' Plus pantau target siswa kelas ' + info.wali.join(', ') + '.' : '') };
+    } else if (info.peran === 'kepsek') {
+      pertama = { k: 'ks', warna: 'teal', ikon: '🏫', nama: 'Kepala Sekolah', tag: 'Otomatis', nonaktif: false,
+        desc: 'Lihat data calon siswa yang sudah terinput (hanya lihat).' };
+    } else {
+      pertama = { k: 'wali', warna: 'teal', ikon: '🧑‍🏫', nama: 'Wali Kelas', tag: punyaWali ? 'Otomatis' : '', nonaktif: !punyaWali,
+        desc: punyaWali ? 'Pantau target siswa kelas ' + info.wali.join(', ') + '. Masuk otomatis.' : 'Belum ada penugasan wali kelas di tahun ajaran aktif.' };
+    }
     var opsi = [
-      { k: 'wali', warna: 'teal', ikon: '🧑‍🏫', nama: 'Wali Kelas', tag: punyaWali ? 'Otomatis' : '', nonaktif: !punyaWali,
-        desc: punyaWali ? 'Pantau target siswa kelas ' + info.wali.join(', ') + '. Masuk otomatis.' : 'Belum ada penugasan wali kelas di tahun ajaran aktif.' },
+      pertama,
       { k: 'panitia', warna: 'oranye', ikon: '✅', nama: 'Panitia', tag: 'Login manual', desc: 'Verifikasi pendaftar dan rekap. Login dengan kata sandi panitia.' },
       { k: 'admin', warna: 'ungu', ikon: '🔐', nama: 'Admin', tag: 'Login manual', desc: 'Pengaturan formulir, data master, dan kata sandi. Login dengan kata sandi admin.' }
     ];
@@ -127,7 +136,7 @@
     bg.innerHTML =
       '<div class="spmbp" role="dialog" aria-modal="true" aria-label="Masuk SPMB">' +
       '<div class="spmbp__h"><div><h3 class="spmbp__t">Masuk SPMB</h3>' +
-      '<p class="spmbp__s">Pilih masuk sebagai apa. Wali Kelas masuk otomatis; Panitia dan Admin login manual.</p></div>' +
+      '<p class="spmbp__s">Pilih masuk sebagai apa. Guru / Kepala Sekolah masuk otomatis; Panitia dan Admin login manual.</p></div>' +
       '<button type="button" class="spmbp__x" aria-label="Tutup">×</button></div>' +
       '<div class="spmbp__list">' + opsi.map(function (o) {
         return '<button type="button" class="spmbp__opt" data-k="' + o.k + '"' + (o.nonaktif ? ' disabled' : '') + '>' +
@@ -147,7 +156,7 @@
       b.addEventListener('click', async function () {
         var k = b.getAttribute('data-k');
         if (k === 'panitia' || k === 'admin') { bukaManual(k); tutup(); return; }
-        // wali kelas: masuk otomatis
+        // guru / kepala sekolah / wali kelas: masuk otomatis
         b.disabled = true;
         try { await masukOtomatis(k); }
         catch (err) {
@@ -175,8 +184,6 @@
       var info = await kenaliPengguna();
       if (info.peran === 'pengawas') { alert('SPMB tidak tersedia untuk Pengawas Sekolah.'); sedangBuka = false; return; }
       if (info.peran === 'siswa') { await masukOtomatis('siswa'); return; } // siswa: langsung masuk
-      if (info.peran === 'guru') { await masukOtomatis('guru'); return; }   // guru (wali kelas atau bukan): langsung masuk
-      if (info.peran === 'kepsek') { await masukOtomatis('ks'); return; }   // kepala sekolah: langsung masuk, hanya lihat
       tampilkanPilihan(info);
     } catch (err) {
       sedangBuka = false;

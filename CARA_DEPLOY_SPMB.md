@@ -3,18 +3,18 @@
 Menu **SPMB** muncul di PDP untuk Admin, Guru, Kepala Sekolah, Staf, dan Siswa (Pengawas tidak).
 
 ## Siapa masuk ke mana
-| Role PDP | Saat klik SPMB | Bisa apa |
-|---|---|---|
-| Siswa | langsung masuk Portal Siswa | isi/hapus target miliknya |
-| **Guru** | **langsung masuk Portal Guru** | lihat daftar pendaftar; input calon siswa (form sama dengan panitia); **edit/hapus hanya data yang ia input sendiri** |
-| **Guru + wali kelas** | langsung masuk Portal Guru | semua fungsi guru + tab **Target Siswa Kelas** |
-| **Kepala Sekolah** | **langsung masuk Portal Kepala Sekolah** | **hanya lihat** data calon siswa yang sudah terinput |
-| Staf / Admin / Developer | muncul pilihan (tabel di bawah) | — |
+Saat SPMB diklik, **Siswa langsung masuk**. Guru, Kepala Sekolah, Staf, dan Admin mendapat kotak pilihan:
 
-Guru/KS yang juga panitia atau admin SPMB: ada tautan **Panitia / Admin** (login manual) di bawah halaman portalnya.
-Di panel Panitia/Admin, data yang diinput guru tetap tampil seperti biasa (kolom `owner_nama` menyimpan nama gurunya).
+| Role PDP | Pilihan pertama (otomatis) | Bisa apa | Pilihan lain |
+|---|---|---|---|
+| **Guru** | **Guru** | lihat daftar pendaftar; input calon siswa (form sama dengan panitia); **edit/hapus hanya data yang ia input sendiri**; bila wali kelas, ada tab **Target Siswa Kelas** | Panitia, Admin (login manual) |
+| **Kepala Sekolah** | **Kepala Sekolah** | **hanya lihat** data calon siswa yang sudah terinput | Panitia, Admin (login manual) |
+| Staf / Admin / Developer | Wali Kelas (bila punya penugasan) | pantau target siswa kelas | Panitia, Admin (login manual) |
 
-Untuk Staf / Admin / Developer muncul pilihan masuk:
+Guru bisa saja ditugaskan sebagai panitia, karena itu Panitia dan Admin tetap tersedia dari kotak pilihan.
+Data yang diinput guru tetap tampil di panel Panitia/Admin (kolom `owner_nama` menyimpan nama gurunya).
+
+Rincian pilihan masuk:
 
 | Pilihan | Cara masuk | Siapa |
 |---|---|---|
@@ -41,7 +41,7 @@ Untuk Staf / Admin / Developer muncul pilihan masuk:
 
 ## Berkas yang berubah / baru
 **SPMB:** `index.html` (diubah), `setup_sso_pdp.sql`, `setup_guru_ks.sql` (baru), `supabase/functions/login-sso-pdp/index.ts` (diubah).
-**PDP:** `spmb-launcher.js` (diubah: guru & KS langsung masuk; nomor versi `?v=2` di `portal.html`, `siswa.html`, `bottomnav.js`, `kepsek-nav.js`, `app-switcher.js`; `sw.js` naik ke `pdp-v25`), `migrasi_spmb_akses.sql` (baru), `portal.html`, `app-switcher.js`, `kepsek-nav.js`, `bottomnav.js`, `akses-guard.js`, `siswa.html`, `developer.html`, `sw.js`, `desktop/scripts/prepare.js`, dan nomor versi skrip di berkas `.html` lain.
+**PDP:** `spmb-launcher.js` (diubah: guru & KS dapat pilihan otomatis/manual; nomor versi `?v=3` di `portal.html`, `siswa.html`, `bottomnav.js`, `kepsek-nav.js`, `app-switcher.js`; `sw.js` naik ke `pdp-v26`), `migrasi_spmb_akses.sql` (baru), `portal.html`, `app-switcher.js`, `kepsek-nav.js`, `bottomnav.js`, `akses-guard.js`, `siswa.html`, `developer.html`, `sw.js`, `desktop/scripts/prepare.js`, dan nomor versi skrip di berkas `.html` lain.
 
 ## Cara kerja singkat
 - PDP membawa token sesinya ke SPMB lewat bagian `#` pada URL (tidak dikirim ke server hosting, langsung dihapus dari alamat).

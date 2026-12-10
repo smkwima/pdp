@@ -21,7 +21,7 @@
   if (!window.__rppLauncher) { var sl = document.createElement('script'); sl.src = 'rpp-launcher.js'; document.head.appendChild(sl); }
 
   // pemilih peran SPMB (Siswa / Wali Kelas otomatis, Panitia / Admin manual)
-  if (!window.SpmbLauncher && !document.getElementById('spmbLauncherScript')) { var sl2 = document.createElement('script'); sl2.id = 'spmbLauncherScript'; sl2.src = 'spmb-launcher.js?v=2'; document.head.appendChild(sl2); }
+  if (!window.SpmbLauncher && !document.getElementById('spmbLauncherScript')) { var sl2 = document.createElement('script'); sl2.id = 'spmbLauncherScript'; sl2.src = 'spmb-launcher.js?v=3'; document.head.appendChild(sl2); }
 
   var APP_GURU = [
     { href: 'portal.html',          judul: 'Menu Utama',          ikon: 'layout-grid',        warna: 'teal',   desc: 'Beranda semua aplikasi' },
