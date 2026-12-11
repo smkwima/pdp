@@ -1782,6 +1782,23 @@
         nilaiTpMap[r.siswa_id][r.tp_id] = r.nilai;
       });
 
+      // ---------- TP baik/kurang yang sudah tersimpan ----------
+      // Dipakai sebagai pembanding supaya saat simpan hanya siswa yang
+      // pilihannya berubah yang ditulis ulang.
+      var pilihanRes = await supabaseClient
+        .from('tujuan_pembelajaran_siswa')
+        .select('siswa_id, tp_id, kategori')
+        .eq('guru_id', user.id)
+        .eq('mapel_id', p.mapel.id)
+        .eq('kelas_id', p.kelas.id)
+        .eq('tahun_ajaran_id', tahunAktif.id)
+        .in('siswa_id', siswaIds);
+      var pilihanMap = {}; // siswaId -> ['tpId:kategori', ...] terurut
+      (pilihanRes.data || []).forEach(function (r) {
+        (pilihanMap[r.siswa_id] = pilihanMap[r.siswa_id] || []).push(r.tp_id + ':' + r.kategori);
+      });
+      Object.keys(pilihanMap).forEach(function (k) { pilihanMap[k].sort(); });
+
       // Kalau migrasi SQL belum dijalankan, tabel/kolom baru belum ada.
       var kendalaMigrasi = [];
       if (nilaiTpRes.error) kendalaMigrasi.push('tabel <code>nilai_tp</code>');
@@ -2286,110 +2303,194 @@
       });
 
       // =======================================================
-      //  Simpan
+      //  Simpan — HANYA data yang berubah
       // =======================================================
+      // Isi layar dibandingkan dengan data yang terakhir diketahui ada di
+      // database (nilaiTpMap, nilaiMap, pilihanMap). Setelah sebuah bagian
+      // berhasil ditulis, pembandingnya ikut diperbarui.
+      function samaAngka(a, b) {
+        return angkaAtauNull(a) === angkaAtauNull(b);
+      }
+
+      // Isian yang tidak sah ditolak sebelum ada data yang disentuh.
+      function cariIsianSalah() {
+        var salah = [];
+        content.querySelectorAll('.nilai-input').forEach(function (inp) {
+          var n = angkaAtauNull(inp.value);
+          var rusak = (inp.validity && inp.validity.badInput) || (n !== null && (n < 0 || n > 100));
+          inp.style.outline = rusak ? '2px solid var(--danger)' : '';
+          if (!rusak) return;
+          var s = siswaList.filter(function (x) { return String(x.id) === String(inp.dataset.siswa); })[0];
+          salah.push(s ? s.nama : 'siswa');
+        });
+        return salah;
+      }
+
+      // Dibaca sekaligus dari layar SEBELUM menunggu server, supaya hasilnya
+      // tetap benar walau guru pindah menu saat proses simpan berjalan.
+      function kumpulkanPerubahan() {
+        var ubah = { tp: [], rapor: [], pilihan: [] };
+        var mode = modeSaatIni();
+
+        siswaList.forEach(function (s) {
+          // a) Sel nilai TP
+          nilaiTpSiswa(s.id).forEach(function (x) {
+            var lama = nilaiTpMap[s.id] ? nilaiTpMap[s.id][x.tp.id] : null;
+            if (samaAngka(lama, x.nilai)) return;
+            ubah.tp.push({ siswaId: s.id, tpId: x.tp.id, nilai: x.nilai, adaLama: angkaAtauNull(lama) !== null });
+          });
+
+          // b) Ringkasan rapor
+          var h = hitungSiswa(s.id);
+          var ta = content.querySelector('.capaian-input[data-siswa="' + s.id + '"]');
+          var capaian = ta ? ta.value.trim() : '';
+          var lamaR = nilaiMap[s.id];
+          var adaIsi = h.terisi.length || h.pts !== null || h.pas !== null || capaian !== '';
+          var berubah = lamaR
+            ? !(samaAngka(lamaR.nilai, h.akhir) && samaAngka(lamaR.rata_tp, h.rataTp) &&
+                samaAngka(lamaR.nilai_pts, h.pts) && samaAngka(lamaR.nilai_pas, h.pas) &&
+                String(lamaR.capaian_pembelajaran || '').trim() === capaian)
+            : !!adaIsi;
+          if (berubah) {
+            ubah.rapor.push({
+              siswa_id: s.id, mapel_id: p.mapel.id, tahun_ajaran_id: tahunAktif.id, jenis: 'rapor',
+              nilai: h.akhir, rata_tp: h.rataTp, nilai_pts: h.pts, nilai_pas: h.pas,
+              capaian_pembelajaran: capaian === '' ? null : capaian,
+              guru_id: user.id, updated_at: new Date().toISOString()
+            });
+          }
+
+          // c) TP baik/kurang
+          if (!tpList.length) return;
+          var pilah = pilahTp(s.id);
+          var baru = [];
+          if (pilah.baik) {
+            baru.push({ tp_id: pilah.baik.tp.id, kategori: 'baik' });
+            if (mode === 'baik_kurang') {
+              pilah.kurang.forEach(function (x) { baru.push({ tp_id: x.tp.id, kategori: 'kurang' }); });
+            }
+          }
+          var kunci = baru.map(function (b) { return b.tp_id + ':' + b.kategori; }).sort();
+          if (kunci.join('|') !== (pilihanMap[s.id] || []).join('|')) {
+            ubah.pilihan.push({ siswaId: s.id, baris: baru, kunci: kunci });
+          }
+        });
+        return ubah;
+      }
+
+      function kunciKonteks(q) {
+        return q.eq('guru_id', user.id).eq('mapel_id', p.mapel.id)
+          .eq('kelas_id', p.kelas.id).eq('tahun_ajaran_id', tahunAktif.id);
+      }
+
+      async function simpanNilaiTp(daftar, gagal) {
+        // Hapus hanya sel yang berubah dan memang sudah ada di database,
+        // dikelompokkan per TP supaya jumlah permintaannya sedikit.
+        var perTp = {};
+        daftar.forEach(function (c) {
+          if (c.adaLama) (perTp[c.tpId] = perTp[c.tpId] || []).push(c);
+        });
+        var tpGagal = {};
+        await Promise.all(Object.keys(perTp).map(async function (tpId) {
+          var res = await kunciKonteks(supabaseClient.from('nilai_tp').delete())
+            .eq('tp_id', perTp[tpId][0].tpId)
+            .in('siswa_id', perTp[tpId].map(function (c) { return c.siswaId; }));
+          if (res.error) { tpGagal[tpId] = true; gagal.push('nilai TP: ' + res.error.message); return; }
+          perTp[tpId].forEach(function (c) {
+            if (nilaiTpMap[c.siswaId]) delete nilaiTpMap[c.siswaId][c.tpId];
+          });
+        }));
+
+        var isi = daftar.filter(function (c) { return c.nilai !== null && !tpGagal[c.tpId]; });
+        if (!isi.length) return;
+        var ins = await supabaseClient.from('nilai_tp').insert(isi.map(function (c) {
+          return {
+            siswa_id: c.siswaId, tp_id: c.tpId, guru_id: user.id,
+            mapel_id: p.mapel.id, kelas_id: p.kelas.id,
+            tahun_ajaran_id: tahunAktif.id, nilai: c.nilai
+          };
+        }));
+        if (ins.error) { gagal.push('nilai TP: ' + ins.error.message); return; }
+        isi.forEach(function (c) {
+          (nilaiTpMap[c.siswaId] = nilaiTpMap[c.siswaId] || {})[c.tpId] = c.nilai;
+        });
+      }
+
+      async function simpanRapor(baris, gagal) {
+        if (!baris.length) return;
+        var res = await supabaseClient.from('nilai')
+          .upsert(baris, { onConflict: 'siswa_id,mapel_id,tahun_ajaran_id,jenis' });
+        if (res.error) { gagal.push('nilai rapor: ' + res.error.message); return; }
+        baris.forEach(function (r) { nilaiMap[r.siswa_id] = r; });
+      }
+
+      async function simpanPilihan(daftar, gagal) {
+        if (!daftar.length) return;
+        var hapus = await kunciKonteks(supabaseClient.from('tujuan_pembelajaran_siswa').delete())
+          .in('siswa_id', daftar.map(function (d) { return d.siswaId; }));
+        if (hapus.error) { gagal.push('TP terpilih: ' + hapus.error.message); return; }
+        daftar.forEach(function (d) { delete pilihanMap[d.siswaId]; });
+
+        var baris = [];
+        daftar.forEach(function (d) {
+          d.baris.forEach(function (b) {
+            baris.push({
+              siswa_id: d.siswaId, tp_id: b.tp_id, guru_id: user.id,
+              mapel_id: p.mapel.id, kelas_id: p.kelas.id,
+              tahun_ajaran_id: tahunAktif.id, kategori: b.kategori
+            });
+          });
+        });
+        if (baris.length) {
+          var ins = await supabaseClient.from('tujuan_pembelajaran_siswa').insert(baris);
+          if (ins.error) { gagal.push('TP terpilih: ' + ins.error.message); return; }
+        }
+        daftar.forEach(function (d) { pilihanMap[d.siswaId] = d.kunci; });
+      }
+
       document.getElementById('btnSimpanNilai').addEventListener('click', async function () {
         var btn = this;
+        var msg = document.getElementById('nilaiMsg');
+        function tampil(teks) { msg.innerHTML = '<div class="import-summary">' + teks + '</div>'; }
+
+        // Kalau data lama gagal dibaca, pembandingnya kosong: jangan menulis.
+        if (nilaiRes.error || nilaiTpRes.error) {
+          tampil('Nilai yang tersimpan gagal dibaca, jadi belum ada yang disimpan. Muat ulang halaman lalu coba lagi.');
+          return;
+        }
+        var salah = cariIsianSalah();
+        if (salah.length) {
+          tampil('Belum disimpan. Nilai harus berupa angka 0–100. Periksa kotak bergaris merah: ' +
+            escapeHtml(Array.from(new Set(salah)).slice(0, 5).join(', ')) + '.');
+          return;
+        }
+
+        var ubah = kumpulkanPerubahan();
+        if (!ubah.tp.length && !ubah.rapor.length && !ubah.pilihan.length) {
+          if (window.UnsavedGuard) UnsavedGuard.markSaved('.nilai-input, .capaian-input');
+          tampil('Tidak ada perubahan yang perlu disimpan.');
+          return;
+        }
+
         btn.disabled = true;
         btn.textContent = 'Menyimpan...';
         var gagal = [];
-
-        // 1) Nilai per TP — hapus dulu semua baris lama untuk kombinasi
-        //    guru+mapel+kelas+tahun ini, lalu tulis ulang dari layar.
-        if (tpList.length) {
-          var hapusTp = await supabaseClient
-            .from('nilai_tp').delete()
-            .eq('guru_id', user.id).eq('mapel_id', p.mapel.id)
-            .eq('kelas_id', p.kelas.id).eq('tahun_ajaran_id', tahunAktif.id)
-            .in('siswa_id', siswaIds);
-          if (hapusTp.error) gagal.push('nilai TP: ' + hapusTp.error.message);
-
-          var barisTp = [];
-          siswaList.forEach(function (s) {
-            nilaiTpSiswa(s.id).forEach(function (x) {
-              if (x.nilai === null) return;
-              barisTp.push({
-                siswa_id: s.id, tp_id: x.tp.id, guru_id: user.id,
-                mapel_id: p.mapel.id, kelas_id: p.kelas.id,
-                tahun_ajaran_id: tahunAktif.id, nilai: x.nilai
-              });
-            });
-          });
-          if (barisTp.length) {
-            var insTp = await supabaseClient.from('nilai_tp').insert(barisTp);
-            if (insTp.error) gagal.push('nilai TP: ' + insTp.error.message);
-          }
+        try {
+          await simpanNilaiTp(ubah.tp, gagal);
+          await simpanRapor(ubah.rapor, gagal);
+          await simpanPilihan(ubah.pilihan, gagal);
+        } catch (err) {
+          gagal.push(err && err.message ? err.message : String(err));
         }
-
-        // 2) Ringkasan nilai rapor + narasi capaian.
-        var jobs = [];
-        siswaList.forEach(function (s) {
-          var h = hitungSiswa(s.id);
-          var ta = content.querySelector('.capaian-input[data-siswa="' + s.id + '"]');
-          var vCapaian = ta ? ta.value.trim() : '';
-          var adaIsi = h.terisi.length || h.pts !== null || h.pas !== null || vCapaian !== '';
-          var sudahPunyaData = !!nilaiMap[s.id];
-          if (!adaIsi && !sudahPunyaData) return;
-
-          jobs.push(supabaseClient.from('nilai').upsert({
-            siswa_id: s.id,
-            mapel_id: p.mapel.id,
-            tahun_ajaran_id: tahunAktif.id,
-            jenis: 'rapor',
-            nilai: h.akhir,
-            rata_tp: h.rataTp,
-            nilai_pts: h.pts,
-            nilai_pas: h.pas,
-            capaian_pembelajaran: vCapaian === '' ? null : vCapaian,
-            guru_id: user.id,
-            updated_at: new Date().toISOString()
-          }, { onConflict: 'siswa_id,mapel_id,tahun_ajaran_id,jenis' }));
-        });
-        var hasil = await Promise.all(jobs);
-        hasil.filter(function (r) { return r.error; }).forEach(function (r) { gagal.push('nilai rapor: ' + r.error.message); });
-
-        // 3) Sinkronkan TP baik/kurang hasil hitungan otomatis ke tabel
-        //    tujuan_pembelajaran_siswa, supaya data TP terpilih tetap
-        //    konsisten dengan nilai yang baru saja disimpan.
-        if (tpList.length) {
-          var hapusPilihan = await supabaseClient
-            .from('tujuan_pembelajaran_siswa').delete()
-            .eq('guru_id', user.id).eq('mapel_id', p.mapel.id)
-            .eq('kelas_id', p.kelas.id).eq('tahun_ajaran_id', tahunAktif.id)
-            .in('siswa_id', siswaIds);
-          if (hapusPilihan.error) gagal.push('TP terpilih: ' + hapusPilihan.error.message);
-
-          var mode = modeSaatIni();
-          var barisPilihan = [];
-          siswaList.forEach(function (s) {
-            var pilah = pilahTp(s.id);
-            if (!pilah.baik) return;
-            barisPilihan.push({
-              siswa_id: s.id, tp_id: pilah.baik.tp.id, guru_id: user.id,
-              mapel_id: p.mapel.id, kelas_id: p.kelas.id,
-              tahun_ajaran_id: tahunAktif.id, kategori: 'baik'
-            });
-            if (mode === 'baik_kurang') {
-              pilah.kurang.forEach(function (x) {
-                barisPilihan.push({
-                  siswa_id: s.id, tp_id: x.tp.id, guru_id: user.id,
-                  mapel_id: p.mapel.id, kelas_id: p.kelas.id,
-                  tahun_ajaran_id: tahunAktif.id, kategori: 'kurang'
-                });
-              });
-            }
-          });
-          if (barisPilihan.length) {
-            var insPilihan = await supabaseClient.from('tujuan_pembelajaran_siswa').insert(barisPilihan);
-            if (insPilihan.error) gagal.push('TP terpilih: ' + insPilihan.error.message);
-          }
-        }
-
         btn.disabled = false;
         btn.textContent = 'Simpan Semua Nilai';
-        document.getElementById('nilaiMsg').innerHTML = gagal.length
-          ? '<div class="import-summary">Sebagian gagal disimpan: ' + escapeHtml(gagal.slice(0, 3).join(' | ')) + '</div>'
-          : '<div class="import-summary">Nilai ' + jobs.length + ' siswa berhasil disimpan (nilai TP, tengah semester, akhir semester, nilai rapor, dan capaian pembelajaran).</div>';
+
+        var siswaBerubah = new Set(ubah.tp.map(function (c) { return c.siswaId; })
+          .concat(ubah.rapor.map(function (r) { return r.siswa_id; }))
+          .concat(ubah.pilihan.map(function (d) { return d.siswaId; })));
+        tampil(gagal.length
+          ? 'Sebagian gagal disimpan, klik simpan sekali lagi: ' + escapeHtml(gagal.slice(0, 3).join(' | '))
+          : 'Perubahan ' + siswaBerubah.size + ' siswa berhasil disimpan (' + ubah.tp.length + ' sel nilai TP diubah).');
       });
     }
 
