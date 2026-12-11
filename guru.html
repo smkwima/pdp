@@ -2329,7 +2329,8 @@
       // Dibaca sekaligus dari layar SEBELUM menunggu server, supaya hasilnya
       // tetap benar walau guru pindah menu saat proses simpan berjalan.
       function kumpulkanPerubahan() {
-        var ubah = { tp: [], rapor: [], pilihan: [] };
+        var rincian = {};
+        var ubah = { tp: [], rapor: [], pilihan: [], rincian: rincian };
         var mode = modeSaatIni();
 
         siswaList.forEach(function (s) {
@@ -2352,6 +2353,12 @@
                 String(lamaR.capaian_pembelajaran || '').trim() === capaian)
             : !!adaIsi;
           if (berubah) {
+            // Rincian isian yang diubah, hanya untuk keterangan hasil simpan.
+            rincian[s.id] = {
+              pts: !samaAngka(lamaR && lamaR.nilai_pts, h.pts),
+              pas: !samaAngka(lamaR && lamaR.nilai_pas, h.pas),
+              capaian: String((lamaR && lamaR.capaian_pembelajaran) || '').trim() !== capaian
+            };
             ubah.rapor.push({
               siswa_id: s.id, mapel_id: p.mapel.id, tahun_ajaran_id: tahunAktif.id, jenis: 'rapor',
               nilai: h.akhir, rata_tp: h.rataTp, nilai_pts: h.pts, nilai_pas: h.pas,
@@ -2448,6 +2455,42 @@
         daftar.forEach(function (d) { pilihanMap[d.siswaId] = d.kunci; });
       }
 
+      // Hitung data yang BENAR-BENAR masuk (bagian yang gagal tidak ikut).
+      function hitungTersimpan(ubah) {
+        var jml = { tp: 0, pts: 0, pas: 0, capaian: 0, rapor: 0 };
+        ubah.tp.forEach(function (c) {
+          var kini = nilaiTpMap[c.siswaId] ? nilaiTpMap[c.siswaId][c.tpId] : null;
+          if (samaAngka(kini, c.nilai)) jml.tp++;
+        });
+        ubah.rapor.forEach(function (r) {
+          if (nilaiMap[r.siswa_id] !== r) return;
+          jml.rapor++;
+          ['pts', 'pas', 'capaian'].forEach(function (k) {
+            if (ubah.rincian[r.siswa_id][k]) jml[k]++;
+          });
+        });
+        return jml;
+      }
+
+      // Pemberitahuan mengambang, supaya terlihat di posisi gulir mana pun.
+      function notifSimpan(teks, adaGagal) {
+        var el = document.getElementById('notifSimpanNilai');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'notifSimpanNilai';
+          el.setAttribute('role', 'status');
+          el.style.cssText = 'position:fixed;left:50%;top:16px;transform:translateX(-50%);z-index:9999;' +
+            'max-width:90vw;padding:10px 16px;border-radius:8px;color:#fff;font-weight:600;font-size:14px;' +
+            'text-align:center;box-shadow:0 4px 14px rgba(0,0,0,.2);';
+          document.body.appendChild(el);
+        }
+        el.style.background = adaGagal ? '#b42318' : '#1e7a46';
+        el.textContent = teks;
+        el.style.display = 'block';
+        clearTimeout(el._timer);
+        el._timer = setTimeout(function () { el.style.display = 'none'; }, 6000);
+      }
+
       document.getElementById('btnSimpanNilai').addEventListener('click', async function () {
         var btn = this;
         var msg = document.getElementById('nilaiMsg');
@@ -2473,7 +2516,10 @@
         }
 
         btn.disabled = true;
-        btn.textContent = 'Menyimpan...';
+        var siswaDiubah = new Set(ubah.tp.map(function (c) { return c.siswaId; })
+          .concat(ubah.rapor.map(function (r) { return r.siswa_id; }))
+          .concat(ubah.pilihan.map(function (d) { return d.siswaId; })));
+        btn.textContent = 'Menyimpan data ' + siswaDiubah.size + ' siswa...';
         var gagal = [];
         try {
           await simpanNilaiTp(ubah.tp, gagal);
@@ -2485,12 +2531,27 @@
         btn.disabled = false;
         btn.textContent = 'Simpan Semua Nilai';
 
-        var siswaBerubah = new Set(ubah.tp.map(function (c) { return c.siswaId; })
-          .concat(ubah.rapor.map(function (r) { return r.siswa_id; }))
-          .concat(ubah.pilihan.map(function (d) { return d.siswaId; })));
-        tampil(gagal.length
-          ? 'Sebagian gagal disimpan, klik simpan sekali lagi: ' + escapeHtml(gagal.slice(0, 3).join(' | '))
-          : 'Perubahan ' + siswaBerubah.size + ' siswa berhasil disimpan (' + ubah.tp.length + ' sel nilai TP diubah).');
+        var jml = hitungTersimpan(ubah);
+        var jumlahData = jml.tp + jml.pts + jml.pas + jml.capaian;
+        var rincianTeks = [
+          [jml.tp, 'nilai TP'], [jml.pts, 'nilai Tengah Smt'],
+          [jml.pas, 'nilai Akhir Smt'], [jml.capaian, 'capaian']
+        ].filter(function (x) { return x[0] > 0; })
+          .map(function (x) { return x[0] + ' ' + x[1]; }).join(', ');
+        // Tanpa isian yang diubah, yang tersimpan hanya hasil hitung ulang
+        // (misalnya setelah bobot nilai diganti).
+        var ringkas = jumlahData
+          ? jumlahData + ' data tersimpan (' + rincianTeks + ') dari ' + siswaDiubah.size + ' siswa.'
+          : 'Hasil hitung ulang ' + jml.rapor + ' siswa tersimpan.';
+
+        if (gagal.length) {
+          tampil('Sebagian gagal disimpan. Yang sudah masuk: ' + jumlahData + ' data. Klik simpan sekali lagi. ' +
+            escapeHtml(gagal.slice(0, 3).join(' | ')));
+          notifSimpan('Sebagian gagal disimpan. Yang sudah masuk: ' + jumlahData + ' data.', true);
+        } else {
+          tampil(escapeHtml(ringkas));
+          notifSimpan('✓ ' + ringkas, false);
+        }
       });
     }
 
