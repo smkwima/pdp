@@ -516,10 +516,11 @@ Deno.serve(async (req) => {
           else if (th.tipe === "fm") { r.jenis = "fm"; r.info = th.ket ? `Force Majeure (${th.ket})` : "Force Majeure"; if (!d && !p && !tl) { rows.push(r); continue; } }
           // belum waktunya pulang (hari ini) tidak dihitung "tanpa absen pulang"
           const lewat = t < w.tanggal || (ef.tipe === "kerja" && w.jam.slice(0, 5) > ef.pulang!);
-          const telat = !!d && statusHitung(ef, "datang", wib(new Date(d.diambil_at ?? d.waktu)).jam, tolMenit) === "terlambat", tap = !!d && !p && lewat;
+          const telat = !!d && statusHitung(ef, "datang", wib(new Date(d.diambil_at ?? d.waktu)).jam, tolMenit) === "terlambat", adaTL = !!tl || T.has(t),
+            tap = !!d && !p && lewat && !adaTL; // hari Tugas Luar = hadir + TL, tidak dihitung tanpa absen pulang
           if (d || p || tl) {
-            r.kode = telat && tap ? "TTAP" : telat ? "T" : tap ? "TAP" : tl && !d ? "TL" : "";
-            if (!r.kode && tl && d) r.kode = "TL";
+            if (adaTL) { r.kode = "TL"; r.info = telat ? "Hadir · Tugas Luar · telat" : "Hadir · Tugas Luar"; }
+            else r.kode = telat && tap ? "TTAP" : telat ? "T" : tap ? "TAP" : "Hadir";
           } else {
             const e = ij?.find((x) => x.tanggal_mulai <= t && x.tanggal_selesai >= t);
             if (e) r.kode = e.jenis === "dinas_luar" ? "DL" : e.jenis === "sakit" ? "Sakit" : e.jenis === "ijin" ? "Ijin" : String(e.jenis);
@@ -606,7 +607,7 @@ Deno.serve(async (req) => {
         for (const p of peg) {
           const id = String(p.id).toLowerCase(), rows = per.get(id) ?? [], L = logPer.get(id) ?? [], T = tugasPer.get(id) ?? new Set<string>();
           const kode = kodeNorm(p.kode_mesin), iP = kode && ij ? ij.filter((x) => kodeNorm(x.kode_mesin) === kode) : [];
-          const o = { kerja: 0, telat: 0, menit_telat: 0, pulang_awal: 0, menit_pulang_awal: 0, ijin: 0, sakit: 0, dinas_luar: 0, tugas_luar: 0, tl: 0, tanpa_ket: 0, tap: 0 }; // tl = total hari bertugas luar (sudah absen lokasi maupun belum)
+          const o = { kerja: 0, telat: 0, menit_telat: 0, pulang_awal: 0, menit_pulang_awal: 0, ijin: 0, sakit: 0, dinas_luar: 0, tugas_luar: 0, tl: 0, tanpa_ket: 0, tap: 0, hadir: 0 }; // tl = total hari bertugas luar (sudah absen lokasi maupun belum)
           for (let i = 1; i <= jml; i++) {
             const t = `${bln}-${String(i).padStart(2, "0")}`;
             if (t > w.tanggal) break;
@@ -623,8 +624,9 @@ Deno.serve(async (req) => {
               o.pulang_awal++;
               if (ef.tipe === "kerja") o.menit_pulang_awal += Math.max(0, Math.floor((detik(ef.pulang!) - detik(jamLog(pl))) / 60));
             }
-            if (d && !pl && lewat) o.tap++;
+            if (d && !pl && lewat && !(tl || T.has(t))) o.tap++; // hari Tugas Luar tidak dihitung TAP
             if (tl || T.has(t)) o.tl++;
+            if (d || pl || tl) o.hadir++; // hadir (termasuk hari Tugas Luar yang sudah absen)
             if (d || pl || tl) continue; // ada presensi / absen Tugas Luar
             const e = iP.find((x) => x.tanggal_mulai <= t && x.tanggal_selesai >= t);
             if (e) { if (e.jenis === "sakit") o.sakit++; else if (e.jenis === "dinas_luar") o.dinas_luar++; else o.ijin++; continue; }

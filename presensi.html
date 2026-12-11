@@ -166,6 +166,7 @@
   .ps-kode--warn { background: #fffbeb; color: #b45309; }
   .ps-kode--bad { background: var(--danger-tint); color: var(--danger); }
   .ps-kode--info { background: var(--primary-tint); color: var(--primary-dim); }
+  .ps-kode--ok { background: #ecfdf5; color: #047857; }
   .ps-legend { margin: 12px 0 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.7; }
   @media (max-width: 860px) { .ps-tbl--bln td, .ps-tbl--bln th { padding: 8px 8px; font-size: 13px; } }
 
@@ -702,9 +703,9 @@ async function bulanan(tgt, bAwal, kembali) { // tgt = {id, role, kode_mesin, na
     const my = ++tok, out = $("#hasilBln"); out.innerHTML = `<div class="panel-note">Memuat…</div>`;
     let j; try { j = await api("bulanan", tgt ? { bulan: b, pegawai_id: tgt.id, role: tgt.role, kode_mesin: tgt.kode_mesin } : { bulan: b }); } catch (e) { if (my === tok && tab === tabIni) out.innerHTML = notice("bad", "triangle-alert", "Terjadi kendala", esc(e.message)); return toast("Gagal memuat data bulanan: " + e.message, true); }
     if (my !== tok || tab !== tabIni || !$("#hasilBln")) return;
-    const KLS = { T: "warn", TAP: "bad", TTAP: "bad", TL: "info", Sakit: "info", Ijin: "info", DL: "info" };
+    const KLS = { Hadir: "ok", T: "warn", TAP: "bad", TTAP: "bad", TL: "info", Sakit: "info", Ijin: "info", DL: "info" };
     const n = k => j.rows.filter(r => r.kode === k).length;
-    const hadir = j.rows.filter(r => r.datang || r.pulang).length;
+    const hadir = j.rows.filter(r => r.datang || r.pulang || r.kode === "TL").length;
     const kartu = (lb, ik, v, sub) => `<div class="stat-card"><div class="stat-card__label"><i data-lucide="${ik}"></i> ${lb}</div><div class="stat-card__value">${v}</div><div class="stat-card__sub">${sub}</div></div>`;
     const baris = j.rows.map(r => {
       const mut = r.jenis === "libur" || r.jenis === "fm" || r.jenis === "tanpa" || r.jenis === "depan";
@@ -717,7 +718,7 @@ async function bulanan(tgt, bAwal, kembali) { // tgt = {id, role, kode_mesin, na
       + `<div class="stat-grid">${kartu("Hari hadir", "log-in", hadir, BULAN[+b.slice(5)] + " " + b.slice(0, 4))}${kartu("Telat", "clock-alert", n("T") + n("TTAP"), "T + TTAP")}${kartu("Tanpa absen pulang", "log-out", n("TAP") + n("TTAP"), "TAP + TTAP")}${kartu("Sakit / Ijin / DL / TL", "calendar-off", n("Sakit") + n("Ijin") + n("DL") + n("TL"), "hari tercatat")}</div>`
       + `<div class="table-wrap"><table class="data-table ps-tbl ps-tbl--bln" data-tabel><thead><tr><th>Tanggal</th><th>Absen Datang</th><th>Absen Pulang</th><th>Keterangan</th></tr></thead><tbody>${baris}</tbody></table></div>`
       + ((j.tugas || []).length ? `<section class="task-section" style="margin-top:16px"><div class="task-section__head"><div><div class="task-section__title"><i data-lucide="briefcase"></i> Rincian Tugas Luar (TL) · ${j.tugas.length} hari</div><div class="task-section__desc">Keperluan, jam tugas, dan absen lokasi pada hari Tugas Luar.</div></div></div><div class="table-wrap"><table class="data-table ps-tbl"><thead><tr><th>Tanggal</th><th>Keperluan</th><th>Jam tugas</th><th>Absen lokasi</th></tr></thead><tbody>${j.tugas.map(t => `<tr><td>${hariNama(t.tanggal).slice(0, 3)}, ${tglIdn(t.tanggal)}</td><td>${esc(t.keperluan) || "<span class=\"mut\">—</span>"}</td><td>${t.jam_mulai ? esc(t.jam_mulai) + "–" + esc(t.jam_selesai) : "<span class=\"mut\">—</span>"}</td><td>${t.absen ? `<span class="ps-time">${esc(t.absen.jam)}</span>${t.absen.tertunda ? ` <span class="ps-st ps-st--warn" title="Foto diambil di lokasi tanpa sinyal dan baru diterima server">dikirim terlambat</span>` : ""}${t.absen.foto ? `<a class="ps-foto" href="${esc(t.absen.foto)}" target="_blank" rel="noopener"><i data-lucide="image"></i> Foto</a>` : ""}${t.absen.lat != null ? `<br>${petaLink(t.absen.lat, t.absen.lng)}${t.absen.akurasi_m != null ? ` <span class="mut">±${t.absen.akurasi_m} m</span>` : ""}` : ""}` : (t.tanggal > j.hari_ini ? `<span class="mut">Belum waktunya</span>` : `<span class="ps-st ps-st--warn">Belum absen lokasi</span>`)}</td></tr>`).join("")}</tbody></table></div></section>` : "")
-      + `<p class="ps-legend"><b>T</b> = Telat · <b>TAP</b> = Tanpa Absen Pulang · <b>TTAP</b> = Telat dan Tanpa Absen Pulang · <b>Sakit</b> / <b>Ijin</b> / <b>DL</b> (Dinas Luar) / <b>TL</b> (Tugas Luar). Keterangan kosong berarti tepat waktu.</p>`;
+      + `<p class="ps-legend"><b>T</b> = Telat · <b>TAP</b> = Tanpa Absen Pulang · <b>TTAP</b> = Telat dan Tanpa Absen Pulang · <b>Sakit</b> / <b>Ijin</b> / <b>DL</b> (Dinas Luar) / <b>TL</b> (Tugas Luar: dihitung hadir, tidak dihitung TAP). <b>Hadir</b> = hadir tepat waktu.</p>`;
     ikon();
   };
   $("#cariBln").onclick = load; $("#bln").onchange = load; load();
@@ -729,7 +730,7 @@ async function rekapbln(bAwal, cAwal) {
   ikon();
   let tok = 0, data = [], ijinOk = true, bulan = "", urut = "nama", arah = 1, cari = cAwal || "", hanyaTL = false;
   const PRED = { "Sangat Baik": "ok", "Baik": "info", "Cukup": "warn", "Kurang": "bad" }, URUT_P = { "Sangat Baik": 0, "Baik": 1, "Cukup": 2, "Kurang": 3 };
-  const KOL = [["telat", "Jumlah Hari Telat"], ["menit_telat", "Waktu Telat (menit)"], ["pulang_awal", "Jumlah Pulang Lebih Awal"], ["menit_pulang_awal", "Waktu Pulang Lebih Awal (menit)"], ["ijin", "Ijin"], ["sakit", "Sakit"], ["tl", "Tugas Luar (TL)"], ["tanpa_ket", "Tanpa Keterangan"]];
+  const KOL = [["hadir", "Hadir"], ["telat", "Jumlah Hari Telat"], ["menit_telat", "Waktu Telat (menit)"], ["pulang_awal", "Jumlah Pulang Lebih Awal"], ["menit_pulang_awal", "Waktu Pulang Lebih Awal (menit)"], ["ijin", "Ijin"], ["sakit", "Sakit"], ["tl", "Tugas Luar (TL)"], ["tanpa_ket", "Tanpa Keterangan"]];
   const chipPred = p => p === "–" ? `<span class="ps-st ps-st--mut">Belum ada jadwal</span>` : `<span class="ps-kode ps-kode--${PRED[p] || "info"}">${esc(p)}</span>`;
   const sel = (v, bad) => v > 0 ? `<b${bad ? ' style="color:var(--danger)"' : ""}>${v}</b>` : `<span class="mut">0</span>`;
   const gambar = () => {
@@ -758,7 +759,7 @@ async function rekapbln(bAwal, cAwal) {
       const j = await api("rekap_bulanan", { bulan: b, pegawai: prof.data.map(p => ({ id: p.id, role: p.role, kode_mesin: p.kode_mesin })) });
       if (my !== tok || tab !== "rekapbln") return;
       bulan = b; ijinOk = j.ijin_ok;
-      data = prof.data.map(p => ({ id: p.id, role: p.role, kode_mesin: p.kode_mesin, nama: p.nama || "—", tl: 0, ...(j.hasil[p.id] || { telat: 0, menit_telat: 0, pulang_awal: 0, menit_pulang_awal: 0, ijin: 0, sakit: 0, tanpa_ket: 0, predikat: "–" }) }));
+      data = prof.data.map(p => ({ id: p.id, role: p.role, kode_mesin: p.kode_mesin, nama: p.nama || "—", tl: 0, ...(j.hasil[p.id] || { hadir: 0, telat: 0, menit_telat: 0, pulang_awal: 0, menit_pulang_awal: 0, ijin: 0, sakit: 0, tanpa_ket: 0, predikat: "–" }) }));
     } catch (e) { if (my === tok && tab === "rekapbln") out.innerHTML = notice("bad", "triangle-alert", "Terjadi kendala", esc(/action tidak dikenal/i.test(e.message) ? "Fungsi presensi-api di server belum diperbarui. Deploy ulang presensi-api.ts (folder presensi-backend)." : e.message)); return toast("Gagal memuat rekap bulanan: " + e.message, true); }
     gambar();
   };
