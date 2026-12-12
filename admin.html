@@ -353,7 +353,7 @@
 
     var penugasanRes = await supabaseClient
       .from('penugasan_guru')
-      .select('id, guru:guru_id(id, nama), mapel:mapel_id(id, nama), kelas:kelas_id(id, nama)')
+      .select('id, guru:guru_id(id, nama), mapel:mapel_id(id, nama, agama_spesifik), kelas:kelas_id(id, nama)')
       .eq('tahun_ajaran_id', tahunAktif.id);
     var penugasan = penugasanRes.data || [];
 
@@ -371,14 +371,16 @@
     // Semua query dipaginasi (Supabase membatasi 1000 baris per permintaan),
     // supaya hitungan tidak terpotong di sekolah dengan siswa banyak.
     var siswaKelasRows = await ambilSemuaBaris(function () {
-      return supabaseClient.from('siswa_kelas').select('siswa_id, kelas_id, siswa:siswa_id(status)')
+      return supabaseClient.from('siswa_kelas').select('siswa_id, kelas_id, siswa:siswa_id(status, agama)')
         .eq('tahun_ajaran_id', tahunAktif.id).order('id');
     });
     var kelasSiswaMap = {};
+    var siswaAgamaMap = {};
     var siswaUnik = {};
     siswaKelasRows.forEach(function (r) {
       if (!siswaMasihAktif(r.siswa)) return; // lulus / pindah / keluar
       (kelasSiswaMap[r.kelas_id] = kelasSiswaMap[r.kelas_id] || []).push(r.siswa_id);
+      siswaAgamaMap[r.siswa_id] = r.siswa ? r.siswa.agama : null;
       siswaUnik[r.siswa_id] = true;
     });
 
@@ -396,7 +398,14 @@
 
     // ---------- Progres per penugasan ----------
     var rows = penugasan.map(function (p) {
-      var siswaIds = kelasSiswaMap[p.kelas.id] || [];
+      var siswaIdsKelas = kelasSiswaMap[p.kelas.id] || [];
+      // Mapel agama yang ditandai agama_spesifik hanya dinilai untuk siswa
+      // seagama, jadi pembagi progresnya cukup siswa tersebut (bukan seluruh
+      // siswa kelas). Contoh: guru Agama Buddha dengan 2 siswa Buddha di kelas
+      // berisi 36 siswa -> targetnya 2, bukan 36.
+      var siswaIds = p.mapel.agama_spesifik
+        ? siswaIdsKelas.filter(function (sid) { return (siswaAgamaMap[sid] || null) === p.mapel.agama_spesifik; })
+        : siswaIdsKelas;
       var filled = 0;
       siswaIds.forEach(function (sid) { if (nilaiMap[p.mapel.id + '|' + sid]) filled++; });
       var r = { guruId: p.guru.id, guruNama: p.guru.nama, mapel: p.mapel.nama, kelasId: p.kelas.id, kelas: p.kelas.nama,

@@ -157,7 +157,7 @@
   async function muatErapor(ta) {
     var pg = await semua(function (a, b) {
       return supabaseClient.from('penugasan_guru')
-        .select('id, guru:guru_id(id, nama), mapel:mapel_id(id, nama), kelas:kelas_id(id, nama)')
+        .select('id, guru:guru_id(id, nama), mapel:mapel_id(id, nama, agama_spesifik), kelas:kelas_id(id, nama)')
         .eq('tahun_ajaran_id', ta.id).order('id').range(a, b);
     });
     pg = pg.filter(function (p) { return p.guru && p.mapel && p.kelas; });
@@ -166,11 +166,16 @@
 
     var mapelIds = Array.from(new Set(pg.map(function (p) { return p.mapel.id; })));
     var sk = await semua(function (a, b) {
-      return supabaseClient.from('siswa_kelas').select('siswa_id, kelas_id, siswa:siswa_id(status)')
+      return supabaseClient.from('siswa_kelas').select('siswa_id, kelas_id, siswa:siswa_id(status, agama)')
         .eq('tahun_ajaran_id', ta.id).order('id').range(a, b);
     });
     var kelasSiswa = {};
-    sk.forEach(function (r) { if (!siswaMasihAktif(r.siswa)) return; (kelasSiswa[r.kelas_id] = kelasSiswa[r.kelas_id] || []).push(r.siswa_id); });
+    var agamaSiswa = {};
+    sk.forEach(function (r) {
+      if (!siswaMasihAktif(r.siswa)) return;
+      (kelasSiswa[r.kelas_id] = kelasSiswa[r.kelas_id] || []).push(r.siswa_id);
+      agamaSiswa[r.siswa_id] = r.siswa ? r.siswa.agama : null;
+    });
 
     var nl = await semua(function (a, b) {
       return supabaseClient.from('nilai').select('siswa_id, mapel_id, nilai')
@@ -180,7 +185,11 @@
     nl.forEach(function (r) { if (r.nilai !== null && r.nilai !== undefined) terisi[r.mapel_id + '|' + r.siswa_id] = true; });
 
     pg.forEach(function (p) {
-      var ids = kelasSiswa[p.kelas.id] || [];
+      var idsKelas = kelasSiswa[p.kelas.id] || [];
+      // Mapel agama_spesifik hanya dinilai untuk siswa seagama (sama seperti panel guru).
+      var ids = p.mapel.agama_spesifik
+        ? idsKelas.filter(function (sid) { return (agamaSiswa[sid] || null) === p.mapel.agama_spesifik; })
+        : idsKelas;
       var f = 0;
       ids.forEach(function (sid) { if (terisi[p.mapel.id + '|' + sid]) f++; });
       var g = hasil.perGuru[p.guru.id] || (hasil.perGuru[p.guru.id] = { nama: p.guru.nama, filled: 0, total: 0, kurang: [] });
