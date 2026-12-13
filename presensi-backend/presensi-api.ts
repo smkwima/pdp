@@ -256,14 +256,14 @@ async function jadwalSaya(id: string) {
 // ---------- Tugas Luar (diisi sendiri oleh pegawai, tanpa persetujuan admin) ----------
 // Absen Tugas Luar: foto + titik lokasi satu kali per hari (jenis log 'tugas_luar').
 // Absen pulang: tidak perlu bila jam selesai tugas MELEWATI jam pulang jadwal; bila tidak melewati, wajib absen pulang.
-type Tg = { id: string; pegawai_id: string; role: string | null; tanggal: string; jam_mulai: string; jam_selesai: string; keperluan: string };
+type Tg = { id: string; pegawai_id: string; role: string | null; tanggal: string; jam_mulai: string; jam_selesai: string; keperluan: string; alamat?: string | null };
 function infoPulang(ef: Ef, jamSelesai: string) {
   const js = jamHM(jamSelesai);
   if (ef.tipe === "libur" || ef.tipe === "fm") return { tipe: ef.tipe, wajib: false, jam_pulang: "" };
   if (ef.tipe !== "kerja") return { tipe: ef.tipe, wajib: false, jam_pulang: "" }; // tidak ada jadwal kerja hari itu
   return { tipe: ef.tipe, wajib: js <= ef.pulang!, jam_pulang: ef.pulang! };
 }
-const tgOut = (t: Tg, ef: Ef) => ({ id: t.id, pegawai_id: t.pegawai_id, tanggal: t.tanggal, jam_mulai: jamHM(t.jam_mulai), jam_selesai: jamHM(t.jam_selesai), keperluan: t.keperluan, ...infoPulang(ef, t.jam_selesai) });
+const tgOut = (t: Tg, ef: Ef) => ({ id: t.id, pegawai_id: t.pegawai_id, tanggal: t.tanggal, jam_mulai: jamHM(t.jam_mulai), jam_selesai: jamHM(t.jam_selesai), keperluan: t.keperluan, alamat: t.alamat ?? "", ...infoPulang(ef, t.jam_selesai) });
 
 async function lokasi() {
   return ok(await db.from("presensi_lokasi").select("*").eq("id", 1).single());
@@ -418,7 +418,7 @@ Deno.serve(async (req) => {
       }
 
       case "tugas_simpan": { // pegawai mengisi sendiri; langsung berlaku, tanpa persetujuan admin
-        const tgl = String(body.tanggal), jm = jamHM(body.jam_mulai), js = jamHM(body.jam_selesai), kep = String(body.keperluan ?? "").trim().replace(/\s+/g, " ");
+        const tgl = String(body.tanggal), jm = jamHM(body.jam_mulai), js = jamHM(body.jam_selesai), kep = String(body.keperluan ?? "").trim().replace(/\s+/g, " "), alm = String(body.alamat ?? "").trim().replace(/\s+/g, " ");
         const w = wib();
         if (!tglOk(tgl)) throw new Tolak("Tanggal tidak valid");
         if (tgl < w.tanggal) throw new Tolak("Tanggal tugas tidak boleh sebelum hari ini");
@@ -428,12 +428,14 @@ Deno.serve(async (req) => {
         if (tgl === w.tanggal && js <= w.jam.slice(0, 5)) throw new Tolak("Jam selesai sudah lewat. Isi rentang waktu yang masih berjalan atau yang akan datang.");
         if (kep.length < 3) throw new Tolak("Keperluan Tugas Luar wajib diisi (contoh: Melaksanakan PPDB)");
         if (kep.length > 200) throw new Tolak("Keperluan paling banyak 200 karakter");
+        if (alm.length < 3) throw new Tolak("Alamat tujuan Tugas Luar wajib diisi");
+        if (alm.length > 250) throw new Tolak("Alamat paling banyak 250 karakter");
         const ctx = await muatCtx(), th = tipeHari(ctx, tgl);
         if (th.tipe === "libur") throw new Tolak("Tanggal itu hari libur, Tugas Luar tidak diperlukan");
         if (th.tipe === "fm") throw new Tolak("Tanggal itu Force Majeure, Tugas Luar tidak diperlukan");
         const ada = ok(await db.from("presensi_tugas").select("id").eq("pegawai_id", me.id).eq("tanggal", tgl).limit(1)) as unknown[];
         if (ada.length) throw new Tolak("Anda sudah punya Tugas Luar pada tanggal itu. Hapus dulu bila ingin menggantinya.", 409);
-        const ins = await db.from("presensi_tugas").insert({ pegawai_id: me.id, role: me.role, nama: me.nama, tanggal: tgl, jam_mulai: jm, jam_selesai: js, keperluan: kep }).select().single();
+        const ins = await db.from("presensi_tugas").insert({ pegawai_id: me.id, role: me.role, nama: me.nama, tanggal: tgl, jam_mulai: jm, jam_selesai: js, keperluan: kep, alamat: alm }).select().single();
         if (ins.error) throw new Tolak(ins.error.code === "23505" ? "Anda sudah punya Tugas Luar pada tanggal itu." : ins.error.message, ins.error.code === "23505" ? 409 : 500);
         const ef = efektif(ctx, me.id, me.role!, await jadwalSaya(me.id), tgl, hariDari(tgl));
         return json({ ok: true, tugas: tgOut(ins.data as Tg, ef) });
@@ -498,11 +500,11 @@ Deno.serve(async (req) => {
         const [ctx, jd, logs, tgs, ij] = await Promise.all([
           muatCtx(), jadwalSaya(tgt.id),
           db.from("presensi_log").select("tanggal,jenis,status,waktu,diambil_at,foto_path,lat,lng,akurasi_m").eq("pegawai_id", tgt.id).gte("tanggal", dari).lte("tanggal", sampai).limit(500),
-          db.from("presensi_tugas").select("tanggal,jam_mulai,jam_selesai,keperluan").eq("pegawai_id", tgt.id).gte("tanggal", dari).lte("tanggal", sampai).limit(100),
+          db.from("presensi_tugas").select("tanggal,jam_mulai,jam_selesai,keperluan,alamat").eq("pegawai_id", tgt.id).gte("tanggal", dari).lte("tanggal", sampai).limit(100),
           ijinRentang(dari, sampai, tgt.kode_mesin),
         ]);
         type Lg = { tanggal: string; jenis: string; status: string; waktu: string; diambil_at: string | null; foto_path: string | null; lat: number | null; lng: number | null; akurasi_m: number | null };
-        const L = ok(logs) as Lg[], TG = ok(tgs) as { tanggal: string; jam_mulai: string; jam_selesai: string; keperluan: string }[], T = new Set(TG.map((x) => x.tanggal));
+        const L = ok(logs) as Lg[], TG = ok(tgs) as { tanggal: string; jam_mulai: string; jam_selesai: string; keperluan: string; alamat?: string | null }[], T = new Set(TG.map((x) => x.tanggal));
         const jam = (x?: Lg) => (x ? wib(new Date(x.diambil_at ?? x.waktu)).jam.slice(0, 5) : null);
         const rows = [];
         for (let i = 1; i <= jml; i++) {
@@ -537,7 +539,7 @@ Deno.serve(async (req) => {
         const tugas = tglTL.map((t) => {
           const g = TG.find((x) => x.tanggal === t), a = tlLog.find((x) => x.tanggal === t);
           return {
-            tanggal: t, keperluan: g?.keperluan ?? "", jam_mulai: g ? jamHM(g.jam_mulai) : "", jam_selesai: g ? jamHM(g.jam_selesai) : "",
+            tanggal: t, keperluan: g?.keperluan ?? "", alamat: g?.alamat ?? "", jam_mulai: g ? jamHM(g.jam_mulai) : "", jam_selesai: g ? jamHM(g.jam_selesai) : "",
             absen: a ? { jam: jam(a), foto: a.foto_path ? urls[a.foto_path] ?? null : null, lat: a.lat, lng: a.lng, akurasi_m: a.akurasi_m, tertunda: !!a.diambil_at } : null,
           };
         });
