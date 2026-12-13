@@ -117,6 +117,17 @@
   .ps-loc--wait::before { width: 14px; height: 14px; margin-top: 3px; background: transparent; border: 2px solid var(--primary-tint-strong); border-top-color: var(--primary); animation: sp .8s linear infinite; }
 
   .ps-cta { margin-top: 14px; }
+  .ps-cta[hidden] { display: none; }
+  .ps-fs { position: fixed; inset: 0; z-index: 9999; background: #000; display: flex; flex-direction: column; }
+  .ps-fs video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+  .ps-fs__top { position: relative; z-index: 2; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 24px; color: #fff; font-size: 14px; font-weight: 700; text-align: center; background: linear-gradient(to bottom, rgba(0,0,0,.6), rgba(0,0,0,0)); }
+  .ps-fs__wait { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; padding: 20px; color: #cbd5e1; font-size: 14px; font-weight: 600; background: #0f172a; }
+  .ps-fs__bar { position: relative; z-index: 2; margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding: 24px 22px calc(26px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, rgba(0,0,0,.65), rgba(0,0,0,0)); }
+  .ps-fs__bar > * { flex: 1 1 0; }
+  .ps-fs__batal { justify-self: start; text-align: left; background: none; border: 0; color: #fff; font-size: 15px; font-weight: 700; padding: 12px 4px; cursor: pointer; }
+  .ps-fs__snap { flex: none !important; width: 74px; height: 74px; border-radius: 50%; border: 5px solid #fff; background: rgba(255,255,255,.25); cursor: pointer; padding: 0; box-shadow: inset 0 0 0 5px #fff; }
+  .ps-fs__snap:disabled { opacity: .4; }
+  .ps-fs__snap:active:not(:disabled) { background: #fff; }
   .ps-cta .btn-primary { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin: 0; font-size: 14.5px; }
   .ps-cta .btn-primary svg, .ps-cta .btn-primary i { width: 18px; height: 18px; }
 
@@ -426,7 +437,7 @@ function shell() {
   if (aktif) nav.scrollLeft = aktif.offsetLeft - (nav.clientWidth - aktif.offsetWidth) / 2;
   ({ presensi, tugas, riwayat, bulanan, rekap, rekapbln, lokasi, jadwal, cek, atur, daftar })[tab]();
 }
-function stop() { clearInterval(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
+function stop() { document.querySelectorAll(".ps-fs").forEach(e => e.remove()); document.body.style.overflow = ""; clearInterval(timer); stream?.getTracks().forEach(t => t.stop()); stream = null; if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; } }
 
 /* ---------- Navigasi: gestur/tombol kembali & tarik-untuk-refresh ---------- */
 // Setiap pindah tab menambah satu entri riwayat, sehingga gestur kembali Android (dan tombol back browser) kembali ke tab sebelumnya.
@@ -457,6 +468,31 @@ function kompres(v, c, label) {
     }
   }
   return null;
+}
+
+/* ---------- Kamera layar penuh: dibuka hanya setelah lokasi valid dan tombol Ambil Foto ditekan ---------- */
+// Mengembalikan foto (base64, sudah dikompres) atau null bila dibatalkan / kamera gagal. labelFn dipanggil saat tombol Ambil ditekan.
+async function kameraPenuh(judul, labelFn) {
+  const el = document.createElement("div"); el.className = "ps-fs";
+  el.innerHTML = `<video id="fsv" autoplay playsinline muted></video><div class="ps-fs__wait" id="fsw">Menyalakan kamera…</div><div class="ps-fs__top">${esc(judul)}</div><div class="ps-fs__bar"><button type="button" class="ps-fs__batal" id="fsb">Batal</button><button type="button" class="ps-fs__snap" id="fss" aria-label="Ambil foto" disabled></button><span></span></div>`;
+  document.body.appendChild(el); document.body.style.overflow = "hidden";
+  return new Promise(async resolve => {
+    let s = null, selesai = false;
+    const tutup = hasil => { if (selesai) return; selesai = true; s?.getTracks().forEach(t => t.stop()); if (stream === s) stream = null; el.remove(); document.body.style.overflow = ""; resolve(hasil); };
+    el.querySelector("#fsb").onclick = () => tutup(null);
+    if (!navigator.mediaDevices?.getUserMedia) { toast("Kamera tidak didukung di perangkat ini.", true); return tutup(null); }
+    try { s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640 }, audio: false }); }
+    catch { toast("Kamera tidak bisa diakses. Izinkan kamera di pengaturan browser, lalu coba lagi.", true); return tutup(null); }
+    if (selesai) { s.getTracks().forEach(t => t.stop()); return; }
+    stream = s; const v = el.querySelector("#fsv"); v.srcObject = s;
+    v.addEventListener("playing", () => { el.querySelector("#fsw")?.remove(); el.querySelector("#fss").disabled = false; }, { once: true });
+    el.querySelector("#fss").onclick = () => {
+      if (!v.videoWidth) return toast("Kamera belum siap.", true);
+      const b64 = kompres(v, $("#cv"), labelFn());
+      if (!b64) return toast("Foto tidak bisa diperkecil hingga " + FOTO_MAX_KB + " KB. Coba lagi.", true);
+      tutup(b64);
+    };
+  });
 }
 
 /* ---------- Presensi ---------- */
@@ -493,10 +529,10 @@ async function presensi() {
     `Pukul ${esc(tg.jam_mulai)}–${esc(tg.jam_selesai)} WIB${tg.alamat ? ` · ${esc(tg.alamat)}` : ""}. ` + (tl ? `Absen lokasi sudah tercatat pukul ${jamLog(tl)}${tundaChip(tl)} (${petaLink(tl.lat, tl.lng)}). ` : `<b>Absen Tugas Luar (foto + titik lokasi) dilakukan di menu Tugas Luar, satu kali saat sudah di lokasi tugas.</b> <button type="button" class="btn-small btn-small--primary" id="keTugas" style="margin-top:8px"><i data-lucide="briefcase"></i> Buka Tugas Luar &amp; absen</button> `)
     + (tg.jam_pulang ? (bebasPulang ? `Tugas selesai melewati jam pulang ${esc(tg.jam_pulang)}, jadi <b>tidak perlu absen pulang</b>.` : `Tugas selesai sebelum/tepat jam pulang ${esc(tg.jam_pulang)}, jadi Anda <b>wajib absen pulang</b> di sekolah.`) : "Tidak ada jadwal kerja hari ini, jadi tidak ada absen pulang.")) : "";
   const pilih = opsi.length > 1 ? `<div class="ps-actions" style="margin:0 0 14px">${opsi.map(o => `<button type="button" class="btn-small${o === jenis ? " btn-small--primary" : ""}" data-j="${o}">${o === "datang" ? "Presensi datang (di sekolah)" : o === "pulang" ? "Presensi pulang (di sekolah)" : ""}</button>`).join("")}</div>` : "";
-  const kanan = jenis ? `<section class="task-section"><div class="task-section__head"><div><div class="task-section__title"><i data-lucide="camera"></i> ${isTL ? "Foto absen Tugas Luar" : "Foto presensi " + jenis}</div><div class="task-section__desc">${isTL ? "Cukup satu kali, setelah Anda tiba di lokasi tugas. Foto dan titik lokasi (koordinat GPS) tersimpan otomatis. Tidak ada batas radius sekolah." : "Pastikan wajah terlihat jelas dan Anda berada di area sekolah."}</div></div></div>
+  const kanan = jenis ? `<section class="task-section"><div class="task-section__head"><div><div class="task-section__title"><i data-lucide="camera"></i> ${isTL ? "Foto absen Tugas Luar" : "Foto presensi " + jenis}</div><div class="task-section__desc">${isTL ? "Cukup satu kali, setelah Anda tiba di lokasi tugas. Foto dan titik lokasi (koordinat GPS) tersimpan otomatis. Tidak ada batas radius sekolah." : "Tunggu lokasi terbaca. Bila Anda berada di area sekolah, tombol Ambil Foto Presensi akan muncul, lalu kamera terbuka layar penuh."}</div></div></div>
       <div class="task-section__body">${pilih}<div id="loc" class="ps-loc ps-loc--wait" style="margin:0 0 14px"><div><b>Mencari lokasi…</b><span>Aktifkan GPS dan izinkan akses lokasi.</span></div></div>
-      <div class="ps-cam"><video id="vid" autoplay playsinline muted></video><div class="ps-cam__wait" id="camwait">Menyalakan kamera…</div></div><canvas id="cv" hidden></canvas>
-      <div class="ps-cta"><button class="btn-primary" id="snap"><i data-lucide="camera"></i> ${isTL ? "Ambil foto &amp; kirim absen Tugas Luar" : "Ambil foto &amp; kirim presensi " + jenis}</button></div></div></section>`
+      <canvas id="cv" hidden></canvas>
+      <div class="ps-cta" id="cta" hidden><button class="btn-primary" id="snap"><i data-lucide="camera"></i> ${isTL ? "Ambil Foto Absen Tugas Luar" : "Ambil Foto Presensi " + jenis}</button></div></div></section>`
     : ij ? notice("info", "calendar-check", "Hari ini tercatat " + esc(ij.label), "Pengajuan Anda sudah disetujui, jadi presensi tidak diperlukan. Jika Anda ternyata masuk, minta admin membatalkan pengajuannya di menu Ijin &amp; Dinas Luar. Jika Anda bertugas di luar dan <b>perlu absen</b>, gunakan menu Tugas Luar.")
     : libur ? notice("warn", "calendar-off", ef.tipe === "fm" ? "Force Majeure" : "Hari ini libur", "Presensi tidak diperlukan.")
     : notice("ok", "circle-check", "Presensi hari ini sudah lengkap", bebasPulang ? "Tidak perlu absen pulang karena Tugas Luar Anda selesai melewati jam pulang. Terima kasih." : "Terima kasih.");
@@ -510,87 +546,62 @@ async function presensi() {
   document.querySelectorAll("#view [data-j]").forEach(b => b.onclick = () => { pilihJenis = b.dataset.j; stop(); presensi(); });
   timer = setInterval(() => { const e = $("#clk"); if (e && e.firstChild) e.firstChild.nodeValue = hhmm(new Date()); }, 1000);
   if (!jenis) return;
-  const wait = $("#camwait"), kamGagal = m => { if (wait) wait.textContent = m; };
-  if (!navigator.mediaDevices?.getUserMedia) { toast("Kamera tidak didukung di perangkat ini.", true); kamGagal("Kamera tidak didukung di perangkat ini."); }
-  else try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640 }, audio: false });
-    if (tok !== presTok || tab !== "presensi" || !$("#vid")) { s.getTracks().forEach(t => t.stop()); return; }
-    stream = s; const v = $("#vid"); v.srcObject = s; v.addEventListener("playing", () => wait?.remove(), { once: true });
-  } catch {
-    if (tok !== presTok) return;
-    toast("Kamera tidak bisa diakses. Izinkan kamera di pengaturan browser.", true);
-    kamGagal("Kamera tidak bisa diakses. Izinkan akses kamera di pengaturan browser, lalu muat ulang halaman.");
-  }
-  if (tok !== presTok || tab !== "presensi") return;
   let pos = null;
+  const btn = $("#snap"), cta = $("#cta"), btnHtml = btn.innerHTML;
+  const dalamArea = () => !!pos && jarak(cfg.lat, cfg.lng, pos.latitude, pos.longitude) <= cfg.radius_m;
   watchId = navigator.geolocation.watchPosition(p => {
     const L = $("#loc"); if (!L) return;
     pos = p.coords;
-    if (isTL) { // Tugas Luar: tanpa batas radius, yang penting titik lokasi terbaca cukup akurat
-      const bagus = pos.accuracy <= TL_AKURASI_MAKS;
-      L.className = "ps-loc " + (bagus ? "ps-loc--ok" : "ps-loc--wait");
-      L.innerHTML = `<div><b>${bagus ? "Titik lokasi terbaca" : "Menunggu GPS lebih akurat…"}</b><span>${pos.latitude.toFixed(6)}, ${pos.longitude.toFixed(6)} · akurasi ±${Math.round(pos.accuracy)} m${bagus ? "" : " (perlu ±" + TL_AKURASI_MAKS + " m atau lebih baik; pindah ke tempat terbuka)"}</span></div>`;
-      return;
-    }
     const d = jarak(cfg.lat, cfg.lng, pos.latitude, pos.longitude), ok = d <= cfg.radius_m;
     L.className = "ps-loc " + (ok ? "ps-loc--ok" : "ps-loc--bad");
     L.innerHTML = `<div><b>${ok ? "Di dalam area" : "Di luar area"}</b><span>${d} m dari ${esc(cfg.nama_lokasi)} · batas ${cfg.radius_m} m · akurasi ±${Math.round(pos.accuracy)} m</span></div>`;
+    if (cta) cta.hidden = !ok;
   }, () => {
     const L = $("#loc"); if (!L) return;
     L.className = "ps-loc ps-loc--bad"; L.innerHTML = `<div><b>Lokasi tidak aktif</b><span>Aktifkan GPS dan izinkan akses lokasi.</span></div>`;
+    if (cta) cta.hidden = true;
   }, { enableHighAccuracy: true });
-  const btn = $("#snap"), btnHtml = btn.innerHTML;
   btn.onclick = async () => {
     if (!pos) return toast("Lokasi belum didapat.", true);
-    if (isTL) { if (pos.accuracy > TL_AKURASI_MAKS) return toast(`Akurasi GPS masih ±${Math.round(pos.accuracy)} m. Tunggu sebentar atau pindah ke tempat terbuka.`, true); }
-    else if (jarak(cfg.lat, cfg.lng, pos.latitude, pos.longitude) > cfg.radius_m) return toast("Anda di luar radius presensi.", true);
-    const v = $("#vid"), c = $("#cv"); if (!v.videoWidth) return toast("Kamera belum siap.", true);
-    const label = `${isTL ? "TUGAS LUAR · " : ""}${me.nama} · ${tgl} ${hhmm(new Date())} · ${pos.latitude.toFixed(5)},${pos.longitude.toFixed(5)}`;
-    const b64 = kompres(v, c, label);
-    if (!b64) return toast("Foto tidak bisa diperkecil hingga " + FOTO_MAX_KB + " KB. Coba lagi.", true);
+    if (!dalamArea()) return toast("Anda di luar radius presensi.", true);
+    let p = null;
+    const b64 = await kameraPenuh(`Presensi ${jenis} · ${me.nama}`, () => { p = pos; return `${me.nama} · ${tgl} ${hhmm(new Date())} · ${p.latitude.toFixed(5)},${p.longitude.toFixed(5)}`; });
+    if (!b64 || tok !== presTok || tab !== "presensi") return;
+    if (!dalamArea()) return toast("Anda keluar dari radius presensi. Foto tidak dikirim.", true);
     btn.disabled = true; btn.textContent = "Mengirim…";
     let hasil;
-    try { hasil = await api("absen", { jenis, foto: b64, lat: pos.latitude, lng: pos.longitude, akurasi: Math.round(pos.accuracy) }); }
+    try { hasil = await api("absen", { jenis, foto: b64, lat: p.latitude, lng: p.longitude, akurasi: Math.round(p.accuracy) }); }
     catch (e) { btn.disabled = false; btn.innerHTML = btnHtml; ikon(); return toast(e.message, true); }
-    toast(isTL ? "Absen Tugas Luar tercatat beserta titik lokasi." : `Presensi ${jenis} tercatat (${hasil.status}).`);
+    toast(`Presensi ${jenis} tercatat (${hasil.status}).`);
     pilihJenis = null; stop(); shell();
   };
 }
 
 async function kameraTL(tok, tgl) {
   const ok = () => tok === presTok && tab === "tugas";
-  const wait = $("#camwait"), kamGagal = m => { if (wait) wait.textContent = m; };
-  if (!navigator.mediaDevices?.getUserMedia) { toast("Kamera tidak didukung di perangkat ini.", true); kamGagal("Kamera tidak didukung di perangkat ini."); }
-  else try {
-    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640 }, audio: false });
-    if (!ok() || !$("#vid")) { s.getTracks().forEach(t => t.stop()); return; }
-    stream = s; const v = $("#vid"); v.srcObject = s; v.addEventListener("playing", () => wait?.remove(), { once: true });
-  } catch {
-    if (!ok()) return;
-    toast("Kamera tidak bisa diakses. Izinkan kamera di pengaturan browser.", true);
-    kamGagal("Kamera tidak bisa diakses. Izinkan akses kamera di pengaturan browser, lalu muat ulang halaman.");
-  }
-  if (!ok()) return;
   let pos = null;
+  const btn = $("#snap"), cta = $("#cta"), btnHtml = btn.innerHTML;
+  const akurat = () => !!pos && pos.accuracy <= TL_AKURASI_MAKS;
   watchId = navigator.geolocation.watchPosition(p => {
     const L = $("#loc"); if (!L) return;
     pos = p.coords;
     const bagus = pos.accuracy <= TL_AKURASI_MAKS;
     L.className = "ps-loc " + (bagus ? "ps-loc--ok" : "ps-loc--wait");
     L.innerHTML = `<div><b>${bagus ? "Titik lokasi terbaca" : "Menunggu GPS lebih akurat…"}</b><span>${pos.latitude.toFixed(6)}, ${pos.longitude.toFixed(6)} · akurasi ±${Math.round(pos.accuracy)} m${bagus ? "" : " (perlu ±" + TL_AKURASI_MAKS + " m atau lebih baik; pindah ke tempat terbuka)"}</span></div>`;
+    if (cta) cta.hidden = !bagus;
   }, () => {
     const L = $("#loc"); if (!L) return;
     L.className = "ps-loc ps-loc--bad"; L.innerHTML = `<div><b>Lokasi tidak aktif</b><span>Aktifkan GPS dan izinkan akses lokasi.</span></div>`;
+    if (cta) cta.hidden = true;
   }, { enableHighAccuracy: true });
-  const btn = $("#snap"), btnHtml = btn.innerHTML;
   btn.onclick = async () => {
     if (!pos) return toast("Lokasi belum didapat.", true);
-    if (pos.accuracy > TL_AKURASI_MAKS) return toast(`Akurasi GPS masih ±${Math.round(pos.accuracy)} m. Tunggu sebentar atau pindah ke tempat terbuka.`, true);
-    const v = $("#vid"), c = $("#cv"); if (!v.videoWidth) return toast("Kamera belum siap.", true);
-    const b64 = kompres(v, c, `TUGAS LUAR · ${me.nama} · ${tgl} ${hhmm(new Date())} · ${pos.latitude.toFixed(5)},${pos.longitude.toFixed(5)}`);
-    if (!b64) return toast("Foto tidak bisa diperkecil hingga " + FOTO_MAX_KB + " KB. Coba lagi.", true);
+    if (!akurat()) return toast(`Akurasi GPS masih ±${Math.round(pos.accuracy)} m. Tunggu sebentar atau pindah ke tempat terbuka.`, true);
+    let p = null;
+    const b64 = await kameraPenuh(`Absen Tugas Luar · ${me.nama}`, () => { p = pos; return `TUGAS LUAR · ${me.nama} · ${tgl} ${hhmm(new Date())} · ${p.latitude.toFixed(5)},${p.longitude.toFixed(5)}`; });
+    if (!b64 || !ok()) return;
     btn.disabled = true; btn.textContent = "Mengirim…";
-    const diambil = new Date().toISOString(), badan = { jenis: "tugas_luar", foto: b64, lat: pos.latitude, lng: pos.longitude, akurasi: Math.round(pos.accuracy) };
+    const diambil = new Date().toISOString(), badan = { jenis: "tugas_luar", foto: b64, lat: p.latitude, lng: p.longitude, akurasi: Math.round(p.accuracy) };
     const simpanHP = () => { // tanpa sinyal: simpan di HP, kirim otomatis nanti
       const a = antriBaca();
       if (a.some(x => x.tanggal === tgl)) { toast("Absen hari ini sudah tersimpan di HP dan menunggu terkirim.", true); return tugas(); }
@@ -633,10 +644,10 @@ async function tugas() {
   const itemAntri = hariTugas && hariTugas.antri;
   const antriSec = itemAntri ? `<section class="task-section" style="margin-top:16px"><div class="task-section__head"><div><div class="task-section__title"><i data-lucide="cloud-upload"></i> Absen Tugas Luar tersimpan di HP</div><div class="task-section__desc">${esc(hariTugas.keperluan)} · foto diambil pukul ${hhmm(new Date(itemAntri.diambil))} WIB. Akan terkirim otomatis begitu ada sinyal.</div></div></div><div class="task-section__body"><img src="data:image/jpeg;base64,${itemAntri.foto}" alt="Foto absen Tugas Luar" style="max-width:240px;width:100%;border-radius:12px;display:block;margin-bottom:10px">${petaLink(itemAntri.lat, itemAntri.lng)}<div class="ps-actions"><button class="btn-small btn-small--primary" id="kirimSkrg"><i data-lucide="send"></i> Kirim sekarang</button></div><p class="ps-hint">Jangan menghapus data browser atau membersihkan penyimpanan HP sebelum terkirim.</p></div></section>` : "";
   const offBanner = offline ? notice("warn", "wifi-off", "Tidak ada koneksi internet", "Menampilkan data yang tersimpan di HP. Absen Tugas Luar tetap bisa dilakukan: foto dan titik lokasi disimpan di HP lalu dikirim otomatis saat sinyal kembali.") : "";
-  const kamSec = perluAbsen ? `<section class="task-section" style="margin-top:16px"><div class="task-section__head"><div><div class="task-section__title"><i data-lucide="camera"></i> Absen Tugas Luar hari ini</div><div class="task-section__desc">${esc(hariTugas.keperluan)} · ${esc(hariTugas.jam_mulai)}–${esc(hariTugas.jam_selesai)}. Ambil foto <b>satu kali</b> setelah Anda tiba di lokasi tugas. Foto dan titik lokasi (koordinat GPS) tersimpan otomatis. Tidak ada batas radius sekolah.</div></div></div>
+  const kamSec = perluAbsen ? `<section class="task-section" style="margin-top:16px"><div class="task-section__head"><div><div class="task-section__title"><i data-lucide="camera"></i> Absen Tugas Luar hari ini</div><div class="task-section__desc">${esc(hariTugas.keperluan)} · ${esc(hariTugas.jam_mulai)}–${esc(hariTugas.jam_selesai)}. Tunggu titik lokasi terbaca, lalu ketuk <b>Ambil Foto Absen Tugas Luar</b> (kamera terbuka layar penuh) <b>satu kali</b> setelah Anda tiba di lokasi tugas. Foto dan titik lokasi (koordinat GPS) tersimpan otomatis. Tidak ada batas radius sekolah.</div></div></div>
       <div class="task-section__body"><div id="loc" class="ps-loc ps-loc--wait" style="margin:0 0 14px"><div><b>Mencari lokasi…</b><span>Aktifkan GPS dan izinkan akses lokasi.</span></div></div>
-      <div class="ps-cam"><video id="vid" autoplay playsinline muted></video><div class="ps-cam__wait" id="camwait">Menyalakan kamera…</div></div><canvas id="cv" hidden></canvas>
-      <div class="ps-cta"><button class="btn-primary" id="snap"><i data-lucide="camera"></i> Ambil foto &amp; kirim absen Tugas Luar</button></div></div></section>` : "";
+      <canvas id="cv" hidden></canvas>
+      <div class="ps-cta" id="cta" hidden><button class="btn-primary" id="snap"><i data-lucide="camera"></i> Ambil Foto Absen Tugas Luar</button></div></div></section>` : "";
   $("#view").innerHTML = `<div class="ps-narrow">
   ${offBanner}${kamSec}${antriSec}${sudahAbsen}
   <details class="ps-notice ps-notice--info ps-petunjuk"><summary><i data-lucide="info"></i><b>Petunjuk Tugas Luar</b><span class="ps-petunjuk__hint">ketuk untuk membuka</span><i data-lucide="chevron-down" class="ps-petunjuk__chev"></i></summary><div class="ps-petunjuk__isi"><ol style="margin:6px 0 0 18px;padding:0;line-height:1.55"><li>Pilih <b>keperluan</b> (SPMB atau Lainnya, tulis manual), isi <b>alamat tujuan</b>, <b>tanggal</b>, dan <b>rentang jam</b> tugas <b>sebelum berangkat, saat masih ada sinyal</b>. <b>Tidak perlu persetujuan admin</b>, langsung berlaku.</li><li>Pada hari tugas, buka halaman ini lagi dan lakukan <b>absen Tugas Luar</b> (foto + titik lokasi) <b>satu kali</b> di bagian <b>Absen Tugas Luar hari ini</b>, saat Anda sudah berada di lokasi tugas.</li><li>Bila jam selesai tugas <b>melewati jam pulang</b> jadwal Anda, <b>tidak perlu absen pulang</b>. Bila tidak melewati, Anda <b>wajib absen pulang</b> di sekolah (lewat menu Presensi).</li><li>Bila di lokasi <b>tidak ada sinyal</b>, tetap lakukan absen: foto dan titik lokasi <b>disimpan di HP</b> dan <b>dikirim otomatis</b> saat sinyal kembali (paling lama 24 jam). Halaman ini harus sudah dibuka sebelum berangkat, dan jam HP jangan diubah.</li><li>Berbeda dengan <b>Dinas Luar</b> (menu Ijin &amp; Dinas Luar) yang tidak memerlukan absen.</li></ol></div></details>
