@@ -96,10 +96,22 @@
     document.body.appendChild(a); a.click(); a.remove();
   }
 
+  // Umur token dibaca dari isi JWT-nya sendiri: saat sinyal lemah, PWA bisa menyerahkan token LAMA yang ditandai
+  // "berlaku 60 detik" padahal sudah kedaluwarsa, sehingga expires_at milik supabase-js tidak bisa dipercaya.
+  function jwtHabisMs(t) { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000; } catch (e) { return Infinity; } }
+  function sesiHabis(err) { return !!err && err.message === 'no session'; }
+  function pesanGagal(err) {
+    return sesiHabis(err) ? 'Sesi PDP sudah berakhir. Silakan masuk lagi ke PDP, lalu buka SPMB.'
+      : 'Sinyal lemah atau koneksi terputus, sesi login belum bisa diperbarui. Sesi PDP Anda masih aman: coba lagi saat sinyal lebih baik.';
+  }
   async function masukOtomatis(sebagai) {
     var ses = await supabaseClient.auth.getSession();   // token otomatis diperbarui bila hampir habis
     var tk = ses && ses.data && ses.data.session && ses.data.session.access_token;
     if (!tk) throw new Error('no session');
+    if (jwtHabisMs(tk) - Date.now() < 60000) {           // token sebenarnya sudah/hampir habis: paksa perbarui
+      try { var r = await supabaseClient.auth.refreshSession(); if (r && r.data && r.data.session) tk = r.data.session.access_token; } catch (e) { /* lanjut cek di bawah */ }
+      if (jwtHabisMs(tk) - Date.now() < 30000) throw new Error('sinyal lemah');
+    }
     var dari = location.origin + location.pathname.replace(/[^/]*$/, '') + 'portal.html';
     location.href = window.SPMB_URL + '#sso=' + encodeURIComponent(tk) + '&as=' + sebagai + '&from=' + encodeURIComponent(dari);
   }
@@ -163,7 +175,7 @@
           b.disabled = false;
           var e = document.getElementById('spmbpErr');
           e.style.display = 'block';
-          e.textContent = 'Sesi PDP sudah berakhir. Silakan masuk lagi ke PDP, lalu buka SPMB.';
+          e.textContent = pesanGagal(err);
         }
       });
     });
@@ -184,11 +196,10 @@
       var info = await kenaliPengguna();
       if (info.peran === 'pengawas') { alert('SPMB tidak tersedia untuk Pengawas Sekolah.'); sedangBuka = false; return; }
       if (info.peran === 'siswa') { await masukOtomatis('siswa'); return; } // siswa: langsung masuk
-      if (info.peran === 'kepsek') { await masukOtomatis('ks'); return; }  // Kepala Sekolah: langsung ke portal Kepala Sekolah, tanpa kotak pilihan
       tampilkanPilihan(info);
     } catch (err) {
       sedangBuka = false;
-      alert('Sesi PDP sudah berakhir. Silakan masuk lagi ke PDP, lalu buka SPMB.');
+      alert(pesanGagal(err));
     }
   }
 
