@@ -125,6 +125,7 @@
   .ps-fs__bar { position: relative; z-index: 2; margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding: 24px 22px calc(26px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, rgba(0,0,0,.65), rgba(0,0,0,0)); }
   .ps-fs__bar > * { flex: 1 1 0; }
   .ps-fs__batal { justify-self: start; text-align: left; background: none; border: 0; color: #fff; font-size: 15px; font-weight: 700; padding: 12px 4px; cursor: pointer; }
+  .ps-fs__balik { text-align: right; background: none; border: 0; color: #fff; font-size: 14px; font-weight: 700; padding: 12px 4px; cursor: pointer; }
   .ps-fs__snap { flex: none !important; width: 74px; height: 74px; border-radius: 50%; border: 5px solid #fff; background: rgba(255,255,255,.25); cursor: pointer; padding: 0; box-shadow: inset 0 0 0 5px #fff; }
   .ps-fs__snap:disabled { opacity: .4; }
   .ps-fs__snap:active:not(:disabled) { background: #fff; }
@@ -454,11 +455,13 @@ window.addEventListener("popstate", e => {
 /* ---------- Kompres foto presensi (maks. FOTO_MAX_KB) ---------- */
 const FOTO_MAX_KB = 20;
 const TL_AKURASI_MAKS = 200; // Tugas Luar: titik lokasi diterima bila akurasi GPS ±200 m atau lebih baik
-function kompres(v, c, label) {
+function kompres(v, c, label, balik) {
   const g = c.getContext("2d"), batas = FOTO_MAX_KB * 1024, rasio = v.videoHeight / v.videoWidth;
   for (const w of [480, 400, 320, 260, 200, 160]) {
     c.width = w; c.height = Math.round(w * rasio);
+    if (balik) { g.save(); g.translate(c.width, 0); g.scale(-1, 1); }
     g.drawImage(v, 0, 0, c.width, c.height);
+    if (balik) g.restore();
     const fs = Math.max(8, Math.round(w / 34)), bar = fs * 2.2;
     g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(0, c.height - bar, c.width, bar);
     g.fillStyle = "#fff"; g.font = fs + "px sans-serif"; g.fillText(label, 4, c.height - bar / 2 + fs / 3, c.width - 8);
@@ -474,7 +477,7 @@ function kompres(v, c, label) {
 // Mengembalikan foto (base64, sudah dikompres) atau null bila dibatalkan / kamera gagal. labelFn dipanggil saat tombol Ambil ditekan.
 async function kameraPenuh(judul, labelFn) {
   const el = document.createElement("div"); el.className = "ps-fs";
-  el.innerHTML = `<video id="fsv" autoplay playsinline muted></video><div class="ps-fs__wait" id="fsw">Menyalakan kamera…</div><div class="ps-fs__top">${esc(judul)}</div><div class="ps-fs__bar"><button type="button" class="ps-fs__batal" id="fsb">Batal</button><button type="button" class="ps-fs__snap" id="fss" aria-label="Ambil foto" disabled></button><span></span></div>`;
+  el.innerHTML = `<video id="fsv" autoplay playsinline muted></video><div class="ps-fs__wait" id="fsw">Menyalakan kamera…</div><div class="ps-fs__top">${esc(judul)}</div><div class="ps-fs__bar"><button type="button" class="ps-fs__batal" id="fsb">Batal</button><button type="button" class="ps-fs__snap" id="fss" aria-label="Ambil foto" disabled></button><button type="button" class="ps-fs__balik" id="fsl">Balik gambar</button></div>`;
   document.body.appendChild(el); document.body.style.overflow = "hidden";
   return new Promise(async resolve => {
     let s = null, selesai = false;
@@ -485,10 +488,15 @@ async function kameraPenuh(judul, labelFn) {
     catch { toast("Kamera tidak bisa diakses. Izinkan kamera di pengaturan browser, lalu coba lagi.", true); return tutup(null); }
     if (selesai) { s.getTracks().forEach(t => t.stop()); return; }
     stream = s; const v = el.querySelector("#fsv"); v.srcObject = s;
+    // Bawaan: gambar apa adanya (tidak dibalik). Bila HP menampilkan gambar terbalik kiri-kanan, ketuk "Balik gambar"; pilihan diingat.
+    let balik = false; try { balik = localStorage.getItem("pdp_cam_balik") === "1"; } catch {}
+    const terap = () => { v.style.transform = balik ? "scaleX(-1)" : ""; };
+    terap();
+    el.querySelector("#fsl").onclick = () => { balik = !balik; terap(); try { localStorage.setItem("pdp_cam_balik", balik ? "1" : "0"); } catch {} };
     v.addEventListener("playing", () => { el.querySelector("#fsw")?.remove(); el.querySelector("#fss").disabled = false; }, { once: true });
     el.querySelector("#fss").onclick = () => {
       if (!v.videoWidth) return toast("Kamera belum siap.", true);
-      const b64 = kompres(v, $("#cv"), labelFn());
+      const b64 = kompres(v, $("#cv"), labelFn(), balik);
       if (!b64) return toast("Foto tidak bisa diperkecil hingga " + FOTO_MAX_KB + " KB. Coba lagi.", true);
       tutup(b64);
     };
