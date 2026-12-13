@@ -184,6 +184,7 @@
       var info = await kenaliPengguna();
       if (info.peran === 'pengawas') { alert('SPMB tidak tersedia untuk Pengawas Sekolah.'); sedangBuka = false; return; }
       if (info.peran === 'siswa') { await masukOtomatis('siswa'); return; } // siswa: langsung masuk
+      if (info.peran === 'kepsek') { await masukOtomatis('ks'); return; }  // Kepala Sekolah: langsung ke portal Kepala Sekolah, tanpa kotak pilihan
       tampilkanPilihan(info);
     } catch (err) {
       sedangBuka = false;

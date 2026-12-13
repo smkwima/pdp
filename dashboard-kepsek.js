@@ -73,6 +73,8 @@
       '.dk-card__warn{display:inline-block;margin-top:2px;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:#fef3c7;color:#92400e;}' +
       '.dk-card__warn--bad{background:#fee2e2;color:#991b1b;}' +
       '.dk-card__warn--ok{background:#dcfce7;color:#166534;}' +
+      '.dk-card__detail{align-self:flex-start;margin-top:4px;font-size:12.5px;font-weight:700;color:var(--primary,#2563eb);text-decoration:none;cursor:pointer;}' +
+      '.dk-card__detail:hover{text-decoration:underline;}' +
       '.dk-bar{height:7px;border-radius:999px;background:var(--surface-tint-strong,#e5e7eb);overflow:hidden;min-width:60px;}' +
       '.dk-bar__f{height:100%;border-radius:999px;background:#2563eb;}' +
       '.dk-bar__f.is-ok{background:#16a34a;}.dk-bar__f.is-low{background:#dc2626;}.dk-bar__f.is-mid{background:#f59e0b;}' +
@@ -283,6 +285,29 @@
     return h;
   }
 
+  // ---------- jumlah pendaftar SPMB (project Supabase SPMB, tiket SSO Kepala Sekolah) ----------
+  var SPMB_API = 'https://xrvkhamqarbtxismmxrs.supabase.co';
+  var SPMB_KEY = 'sb_publishable_LRFBHokFnNO4SDSpqqywuw_oKyCwOao';
+  async function spmbPanggil(jalur, badan, bearer) {
+    var r = await fetch(SPMB_API + jalur, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'apikey': SPMB_KEY, 'Authorization': 'Bearer ' + (bearer || SPMB_KEY) },
+      body: JSON.stringify(badan)
+    });
+    var j = null;
+    try { j = await r.json(); } catch (e) { /* bukan JSON */ }
+    if (!r.ok) throw new Error((j && (j.error || j.message)) || ('HTTP ' + r.status));
+    return j;
+  }
+  async function muatSpmb() {
+    var ses = await supabaseClient.auth.getSession();
+    var tk = ses && ses.data && ses.data.session && ses.data.session.access_token;
+    if (!tk) throw new Error('sesi berakhir');
+    var tiket = await spmbPanggil('/functions/v1/login-sso-pdp', { token: tk, as: 'ks' });
+    if (!tiket || !tiket.token) throw new Error((tiket && tiket.error) || 'tiket tidak ada');
+    return await spmbPanggil('/rest/v1/rpc/spmb_sso_count', { p_pass: tiket.token });
+  }
+
   // ---------- tampilan kartu ----------
   function warnaBar(p) { return p >= 100 ? 'is-ok' : (p >= 50 ? 'is-mid' : 'is-low'); }
   function bar(p) { return '<div class="dk-bar"><div class="dk-bar__f ' + warnaBar(p) + '" style="width:' + Math.min(100, p) + '%"></div></div>'; }
@@ -290,6 +315,20 @@
   function kartu(id, ikon, judul, href) {
     return '<a class="dk-card" id="' + id + '" href="' + href + '"><div class="dk-card__h"><i data-lucide="' + ikon + '"></i>' + esc(judul) + '</div>' +
       '<div class="dk-card__n">…</div><div class="dk-card__s">Memuat…</div></a>';
+  }
+  // Kartu SPMB: bukan tautan penuh; hanya "Lihat detail" yang membuka SPMB (portal Kepala Sekolah, masuk otomatis)
+  function kartuSpmb() {
+    return '<div class="dk-card" id="dkSpmb"><div class="dk-card__h"><i data-lucide="user-plus"></i>Pendaftar SPMB</div>' +
+      '<div class="dk-card__n">…</div><div class="dk-card__s">Memuat…</div>' +
+      '<a href="#" data-sso="spmb" class="dk-card__detail">Lihat detail →</a></div>';
+  }
+  function renderKartuSpmb() {
+    var s = D.spmb;
+    if (!s) return;
+    var jml = Number(s.jumlah) || 0, ok = Number(s.terverifikasi) || 0, pend = Number(s.pending) || 0;
+    isiKartu('dkSpmb', jml + '<small>pendaftar</small>',
+      'SPMB tahun ajaran ' + esc(s.year || '') + ': ' + ok + ' terverifikasi.',
+      pend > 0 ? lencana(pend + ' belum diverifikasi', 'warn') : (jml > 0 ? lencana('Semua sudah diverifikasi', 'ok') : ''));
   }
   function isiKartu(id, angka, sub, lencana) {
     var el = document.getElementById(id);
@@ -608,20 +647,21 @@
     var ringkas = !!(opsi && opsi.ringkas); // true = tampilan Pengawas: kartu saja, tanpa tombol WhatsApp
     wadah = el;
     pasangGaya();
-    D = { guru: [], erapor: null, kinerja: null, pkl: null, supervisi: null, ta: ta };
+    D = { guru: [], erapor: null, kinerja: null, pkl: null, supervisi: null, spmb: null, ta: ta };
 
     el.innerHTML = '<div class="dk-cards">' +
       kartu('dkErapor', 'file-text', 'Nilai E-Rapor', 'admin.html') +
       kartu('dkKinerja', 'award', 'Kinerja Guru', 'kinerja.html') +
       kartu('dkPkl', 'briefcase-business', 'Nilai PKL', 'pkl.html') +
       kartu('dkSupervisi', 'clipboard-check', 'Supervisi', 'supervisi-admin.html') +
+      (ringkas ? '' : kartuSpmb()) +
       '</div><div id="dkGalat"></div><div id="dkWa"></div>';
     if (window.lucide) lucide.createIcons();
     // Kartu aplikasi yang disembunyikan developer ikut hilang (developer tetap melihat); kartu lain mengisi tempatnya.
     if (window.AksesAplikasi) {
       AksesAplikasi.muat().then(function (d) {
         if (!d || d.peran === 'developer' || !d.sembunyi) return;
-        var peta = { dkErapor: 'rapor', dkKinerja: 'kin', dkPkl: 'pkl', dkSupervisi: 'sup' };
+        var peta = { dkErapor: 'rapor', dkKinerja: 'kin', dkPkl: 'pkl', dkSupervisi: 'sup', dkSpmb: 'spmb' };
         Object.keys(peta).forEach(function (id) {
           var k = document.getElementById(id);
           if (k && d.sembunyi[peta[id]]) k.style.display = 'none';
@@ -645,6 +685,7 @@
     } else {
       ['dkErapor', 'dkKinerja', 'dkPkl'].forEach(function (id) { isiKartu(id, '—', 'Belum ada tahun ajaran aktif.'); });
     }
+    if (!ringkas) tugas.push(muatSpmb().then(function (v) { D.spmb = v; renderKartuSpmb(); }, function (x) { gagalKartu('dkSpmb', x && x.message); galat.push('SPMB'); }));
     await Promise.all(tugas);
 
     if (galat.length) {
