@@ -29,7 +29,7 @@
 <script src="spmb-launcher.js?v=4"></script>
 <script src="pengingat-kepsek.js?v=4"></script>
 <script src="pengumuman-kepsek.js?v=2"></script>
-<script src="dashboard-kepsek.js?v=9"></script>
+<script src="dashboard-kepsek.js?v=10"></script>
 <script src="bottomnav.js?v=22" defer></script>
 <script src="ijin-notif.js?v=2" defer></script>
 <script src="foto-profil.js?v=4" defer></script>
@@ -949,7 +949,7 @@
     if (!admin && !kepsek && !pengawas && window.SambutanGuru) SambutanGuru.tampilkanJikaBaruLogin(pr.data.nama);
 
     // Dashboard ringkasan satu layar khusus Kepala Sekolah (dashboard-kepsek.js); dimuat paralel.
-    // Pengawas: kartu progres saja (tanpa daftar per guru, tombol Ingatkan, riwayat, dan WhatsApp).
+    // Pengawas: kartu progres saja (tanpa daftar per guru, tombol Ingatkan, riwayat, dan WhatsApp; panel WhatsApp sudah dihapus untuk semua).
     // Pengumuman sekolah: hanya Kepala Sekolah yang dapat membuat (pengumuman_kepsek.js).
     if (kepsek && window.PengumumanKepsek) {
       document.getElementById('secPeng').style.display = '';
