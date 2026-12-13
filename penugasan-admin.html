@@ -80,6 +80,7 @@
       <a href="#" class="menu-item" data-view="waliKelas"><i data-lucide="user-check" class="menu-icon"></i><span class="menu-item__title">Wali Kelas</span></a>
       <a href="#" class="menu-item" data-view="kokurikuler"><i data-lucide="sparkles" class="menu-icon"></i><span class="menu-item__title">Kokurikuler</span></a>
       <a href="#" class="menu-item" data-view="ekskul"><i data-lucide="medal" class="menu-icon"></i><span class="menu-item__title">Ekstrakurikuler</span></a>
+      <a href="#" class="menu-item" data-view="panitiaSpmb"><i data-lucide="user-plus" class="menu-icon"></i><span class="menu-item__title">Panitia SPMB</span></a>
       <div class="sidebar__section-label">Aplikasi Terkait</div>
       <a href="admin.html" class="menu-item"><i data-lucide="file-text" class="menu-icon"></i><span class="menu-item__title">E-Rapor (Kelas, Siswa, Mapel)</span></a>
       <a href="pkl.html" class="menu-item"><i data-lucide="briefcase-business" class="menu-icon"></i><span class="menu-item__title">Pembimbing &amp; Penguji PKL</span></a>
@@ -1534,6 +1535,10 @@
       .eq('tahun_ajaran_id', tahunAktif.id);
     (wRes.data || []).forEach(function (r) { if (r.kelas) waliMap[r.guru_id] = r.kelas.nama; });
 
+    var panitiaMap = {};   // guru_id -> true (panitia SPMB); abaikan bila tabelnya belum ada
+    var pnRes = await supabaseClient.from('panitia_spmb').select('guru_id').eq('tahun_ajaran_id', tahunAktif.id);
+    if (!pnRes.error) (pnRes.data || []).forEach(function (r) { panitiaMap[r.guru_id] = true; });
+
     var rowsHtml = guruList.map(function (g) {
       var tugasMengajar = mengajarMap[g.id] || [];
       var isWali = !!waliMap[g.id];
@@ -1549,6 +1554,7 @@
       var tugasHtml = tugasMengajar.length
         ? tugasMengajar.map(function (t) { return escapeHtml(t); }).join('<br>')
         : '<span style="color:var(--ink-soft);">—</span>';
+      if (panitiaMap[g.id]) statusChip += ' <span class="chip chip--aktif">Panitia SPMB</span>';
 
       return '<tr><td><input type="checkbox" class="gRowChk" value="' + g.id + '"></td>' +
         '<td><span class="fp-av" style="width:36px;height:36px;font-size:13px;" data-fp-id="' + g.id + '" data-fp-nama="' + escapeHtml(g.nama) + '"' + (g.foto_path ? ' data-fp-path="' + escapeHtml(g.foto_path) + '"' : '') + '></span></td>' +
@@ -2235,6 +2241,69 @@
   // kosong (kelas tanpa wali, ekskul tanpa pembina, guru belum bertugas, dst).
   function urutAlfa(a, b) { return String(a).localeCompare(String(b), 'id', { numeric: true, sensitivity: 'base' }); }
 
+  // ================= PANITIA SPMB =================
+  // Guru yang ditugasi di sini otomatis mendapat kartu "Pendaftar SPMB"
+  // (jumlah pendaftar) di dashboardnya. Satu guru cukup sekali per tahun ajaran.
+  async function renderPanitiaSpmb() {
+    if (!tahunAktif) { content.innerHTML = pesanBelumAdaTahunAktif('menetapkan panitia SPMB'); return; }
+
+    var dasar = await muatDataDasarPenugasan();
+    var guruList = dasar.guruList;
+
+    content.innerHTML =
+      '<div class="panel-head"><div><div class="panel-head__title">Panitia SPMB — Penugasan Panitia</div>' +
+      '<div class="panel-head__desc">Guru yang ditugaskan sebagai panitia SPMB otomatis mendapat rekap jumlah pendaftar SPMB (seperti di dashboard Kepala Sekolah) di dashboardnya. Satu guru cukup ditetapkan sekali per tahun ajaran. Berlaku untuk Tahun Ajaran ' + escapeHtml(tahunAktif.nama) + '.</div></div></div>' +
+      '<form class="add-form" id="formPanitia">' +
+      '<div class="field"><label>Guru</label><select id="pnGuru">' + opsiHtml(guruList) + '</select></div>' +
+      '<button type="submit" class="btn-small btn-small--primary">Tetapkan</button>' +
+      '</form>' +
+      '<div class="table-wrap"><table class="data-table"><thead><tr><th>Guru</th><th></th></tr></thead><tbody id="pnBody"></tbody></table></div>';
+
+    if (guruList.length === 0) {
+      content.insertAdjacentHTML('beforeend', '<div class="panel-note">Belum ada akun dengan role "guru". Tambahkan lewat menu "Guru".</div>');
+    }
+
+    document.getElementById('formPanitia').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (!guruList.length) { alert('Belum ada guru.'); return; }
+      var res = await supabaseClient.from('panitia_spmb').insert({
+        guru_id: document.getElementById('pnGuru').value,
+        tahun_ajaran_id: tahunAktif.id
+      });
+      if (res.error) {
+        var m = res.error.message || '';
+        alert(/duplicate|unique/i.test(m)
+          ? 'Guru ini sudah menjadi panitia SPMB pada tahun ajaran aktif.'
+          : 'Gagal menetapkan: ' + m + (/panitia_spmb/.test(m) ? '\n\nPastikan migrasi_panitia_spmb.sql sudah dijalankan di Supabase PDP.' : ''));
+        return;
+      }
+      renderPanitiaSpmb();
+    });
+
+    var res = await supabaseClient.from('panitia_spmb')
+      .select('id, guru:guru_id(nama)')
+      .eq('tahun_ajaran_id', tahunAktif.id);
+    var pnBody = document.getElementById('pnBody');
+    if (res.error) {
+      pnBody.innerHTML = '<tr><td colspan="2" style="color:var(--danger);">Data belum dapat dimuat: ' + escapeHtml(res.error.message) + ' (jalankan migrasi_panitia_spmb.sql di Supabase PDP).</td></tr>';
+      return;
+    }
+    var rows = (res.data || []).filter(function (r) { return r.guru; })
+      .sort(function (a, b) { return a.guru.nama.localeCompare(b.guru.nama); });
+    pnBody.innerHTML = rows.length ? '' : '<tr><td colspan="2">Belum ada panitia SPMB ditetapkan di tahun ajaran ini.</td></tr>';
+    rows.forEach(function (r) {
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + escapeHtml(r.guru.nama) + '</td>' +
+        '<td style="white-space:nowrap;"><button class="btn-small btn-small--danger" data-hapus>Hapus</button></td>';
+      tr.querySelector('[data-hapus]').addEventListener('click', async function () {
+        if (!confirm('Cabut penugasan panitia SPMB untuk ' + r.guru.nama + '?')) return;
+        await supabaseClient.from('panitia_spmb').delete().eq('id', r.id);
+        renderPanitiaSpmb();
+      });
+      pnBody.appendChild(tr);
+    });
+  }
+
   async function renderRingkasan() {
     content.innerHTML = '<div class="panel-note">Memuat ringkasan penugasan...</div>';
     if (!tahunAktif) { content.innerHTML = pesanBelumAdaTahunAktif('menampilkan ringkasan penugasan'); return; }
@@ -2249,17 +2318,21 @@
       supabaseClient.from('wali_kelas').select('guru_id, kelas_id').eq('tahun_ajaran_id', ta),
       supabaseClient.from('pj_kokurikuler').select('guru_id').eq('tahun_ajaran_id', ta),
       supabaseClient.from('ekstrakurikuler').select('id, nama').order('nama'),
-      supabaseClient.from('pembina_ekstrakurikuler').select('guru_id, ekstrakurikuler_id').eq('tahun_ajaran_id', ta)
+      supabaseClient.from('pembina_ekstrakurikuler').select('guru_id, ekstrakurikuler_id').eq('tahun_ajaran_id', ta),
+      supabaseClient.from('panitia_spmb').select('guru_id').eq('tahun_ajaran_id', ta)
     ]);
     var guru = ambil(res[0], 'guru'), kelas = ambil(res[1], 'kelas'), pen = res[2];
     var wali = ambil(res[3], 'wali kelas'), pj = ambil(res[4], 'PJ kokurikuler');
     var ekskul = ambil(res[5], 'ekskul'), pembina = ambil(res[6], 'pembina ekskul');
+    // tabel panitia_spmb belum dibuat -> abaikan diam-diam (jangan tampilkan galat di Ringkasan)
+    var panitia = res[7].error ? [] : (res[7].data || []);
 
     var guruBertugas = {}, kelasAdaPen = {}, kelasAdaWali = {}, ekskulAdaPembina = {};
     pen.forEach(function (p) { guruBertugas[p.guru_id] = true; kelasAdaPen[p.kelas_id] = true; });
     wali.forEach(function (w) { guruBertugas[w.guru_id] = true; kelasAdaWali[w.kelas_id] = true; });
     pj.forEach(function (p) { guruBertugas[p.guru_id] = true; });
     pembina.forEach(function (p) { guruBertugas[p.guru_id] = true; ekskulAdaPembina[p.ekstrakurikuler_id] = true; });
+    panitia.forEach(function (p) { guruBertugas[p.guru_id] = true; });
 
     var guruTanpaTugas = guru.filter(function (g) { return !guruBertugas[g.id]; }).map(function (g) { return g.nama; }).sort(urutAlfa);
     var kelasTanpaWali = kelas.filter(function (k) { return !kelasAdaWali[k.id]; }).map(function (k) { return k.nama; }).sort(urutAlfa);
@@ -2292,6 +2365,7 @@
         kartuStat('user-check', 'Wali Kelas', wali.length, 'dari ' + kelas.length + ' kelas') +
         kartuStat('sparkles', 'PJ Kokurikuler', pj.length, 'penugasan PJ') +
         kartuStat('medal', 'Pembina Ekskul', pembina.length, 'dari ' + ekskul.length + ' ekskul') +
+        kartuStat('user-plus', 'Panitia SPMB', panitia.length, 'guru ditugaskan') +
       '</div>' +
       '<div class="panel-head"><div><div class="panel-head__title" style="font-size:15px;">Kelola cepat</div></div></div>' +
       '<div class="gpa-pintas">' +
@@ -2300,13 +2374,14 @@
         pintas('waliKelas', 'user-check', 'Wali Kelas', 'Tetapkan wali tiap kelas') +
         pintas('kokurikuler', 'sparkles', 'Kokurikuler', 'Kegiatan dan penanggung jawabnya') +
         pintas('ekskul', 'medal', 'Ekstrakurikuler', 'Kegiatan, peserta, dan pembina') +
+        pintas('panitiaSpmb', 'user-plus', 'Panitia SPMB', 'Guru yang memantau jumlah pendaftar SPMB') +
       '</div>' +
       '<div class="panel-head"><div><div class="panel-head__title" style="font-size:15px;">Perlu dilengkapi</div></div></div>' +
       '<div class="gpa-cek">' +
         kotak('Kelas belum punya wali', kelasTanpaWali, 'Semua kelas sudah punya wali kelas.', 'Tetapkan di menu Wali Kelas.') +
         kotak('Kelas belum ada penugasan mapel', kelasTanpaPen, 'Semua kelas sudah punya penugasan mapel.', 'Isi di menu Intrakurikuler.') +
         kotak('Ekskul belum punya pembina', ekskulTanpaPembina, 'Semua ekskul sudah punya pembina.', 'Tetapkan di menu Ekstrakurikuler.') +
-        kotak('Guru belum memegang tugas apa pun', guruTanpaTugas, 'Semua guru sudah memegang minimal satu tugas.', 'Belum mengajar, wali kelas, PJ kokurikuler, maupun pembina ekskul.') +
+        kotak('Guru belum memegang tugas apa pun', guruTanpaTugas, 'Semua guru sudah memegang minimal satu tugas.', 'Belum mengajar, wali kelas, PJ kokurikuler, pembina ekskul, maupun panitia SPMB.') +
       '</div>';
 
     content.querySelectorAll('[data-pintas]').forEach(function (a) {
@@ -2316,7 +2391,7 @@
   }
 
 
-  var views = { ringkasan: renderRingkasan, guru: renderGuru, penugasan: renderPenugasan, waliKelas: renderWaliKelas, kokurikuler: renderKokurikuler, ekskul: renderEkstrakurikuler };
+  var views = { ringkasan: renderRingkasan, guru: renderGuru, penugasan: renderPenugasan, waliKelas: renderWaliKelas, kokurikuler: renderKokurikuler, ekskul: renderEkstrakurikuler, panitiaSpmb: renderPanitiaSpmb };
 
   document.querySelectorAll('#menuAdmin .menu-item').forEach(function (item) {
     item.addEventListener('click', function (e) {

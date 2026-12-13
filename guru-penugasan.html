@@ -107,6 +107,7 @@
       <a href="#" class="menu-item" data-view="intra"><i data-lucide="briefcase" class="menu-icon"></i><span class="menu-item__title">Intrakurikuler</span></a>
       <a href="#" class="menu-item" data-view="koku"><i data-lucide="sparkles" class="menu-icon"></i><span class="menu-item__title">Kokurikuler</span></a>
       <a href="#" class="menu-item" data-view="ekskul"><i data-lucide="medal" class="menu-icon"></i><span class="menu-item__title">Ekstrakurikuler</span></a>
+      <a href="#" class="menu-item" data-view="panitia"><i data-lucide="user-plus" class="menu-icon"></i><span class="menu-item__title">Panitia SPMB</span></a>
     </nav>
 
     <div class="sidebar__footer">
@@ -234,7 +235,7 @@
     d.urutKelas = {};
     d.kelas.forEach(function (x, i) { d.urutKelas[x.nama] = i; });
 
-    d.penugasan = []; d.wali = []; d.kegiatan = []; d.pj = []; d.ekskul = []; d.pembina = []; d.peserta = {};
+    d.penugasan = []; d.wali = []; d.kegiatan = []; d.pj = []; d.ekskul = []; d.pembina = []; d.panitia = []; d.peserta = {};
     if (!tahunAktif) return d;
     var ta = tahunAktif.id;
 
@@ -260,7 +261,10 @@
 
       supabaseClient.from('pembina_ekstrakurikuler')
         .select('id, guru_id, ekstrakurikuler_id, guru:guru_id(nama)').eq('tahun_ajaran_id', ta)
-        .then(function (r) { if (r.error) catat('pembina', r.error); else d.pembina = (r.data || []).filter(function (x) { return x.guru; }); })
+        .then(function (r) { if (r.error) catat('pembina', r.error); else d.pembina = (r.data || []).filter(function (x) { return x.guru; }); }),
+
+      supabaseClient.from('panitia_spmb').select('id, guru_id, guru:guru_id(nama)').eq('tahun_ajaran_id', ta)
+        .then(function (r) { if (r.error) catat('panitia', r.error); else d.panitia = (r.data || []).filter(function (x) { return x.guru; }); })
     ];
     await Promise.all(jobs);
 
@@ -658,10 +662,23 @@
     });
   }
 
+  function renderPanitia() {
+    var h = kepala('Panitia SPMB', 'Guru yang ditugaskan sebagai panitia SPMB' + (tahunAktif ? ' pada Tahun Ajaran ' + esc(tahunAktif.nama) : '') +
+      '. Mereka melihat rekap jumlah pendaftar SPMB di dashboardnya.');
+    if (!tahunAktif) { content.innerHTML = h + tanpaTahun('data panitia SPMB'); return; }
+    if (D.galat.panitia) { content.innerHTML = h + kosong('Data panitia SPMB belum dapat dimuat', esc(D.galat.panitia)); return; }
+    var daftar = D.panitia.slice().sort(function (a, b) { return banding(a.guru.nama, b.guru.nama); });
+    if (!daftar.length) { content.innerHTML = h + kosong('Belum ada panitia SPMB', 'Admin belum menetapkan guru sebagai panitia SPMB.'); return; }
+    content.innerHTML = h +
+      '<div class="stat-grid">' + kartu('user-plus', 'Panitia SPMB', daftar.length) + '</div>' +
+      '<div class="table-wrap" style="overflow:auto;"><table class="data-table"><thead><tr><th>Nama Guru</th></tr></thead><tbody>' +
+      daftar.map(function (p) { return '<tr><td><b>' + esc(p.guru.nama) + '</b></td></tr>'; }).join('') + '</tbody></table></div>';
+  }
+
   // =====================================================================
   // NAVIGASI & MULAI
   // =====================================================================
-  var VIEWS = { guru: renderGuru, intra: renderIntra, koku: renderKoku, ekskul: renderEkskul };
+  var VIEWS = { guru: renderGuru, intra: renderIntra, koku: renderKoku, ekskul: renderEkskul, panitia: renderPanitia };
 
   function setActiveMenu(view) {
     document.querySelectorAll('#menuGP .menu-item').forEach(function (m) {

@@ -4,7 +4,7 @@
  *  - Library CDN & font            : "cache dulu, perbarui di latar" (disalin saat pemasangan pertama).
  *  - Data Supabase                 : TIDAK ditangani di sini; disalin oleh pwa-offline.js (IndexedDB).
  * Naikkan VERSI untuk membersihkan cache lama. */
-var VERSI = 'pdp-v29';
+var VERSI = 'pdp-v30';
 var LOKAL = [
  "admin.html",
  "akses-guard.js",
@@ -50,6 +50,7 @@ var LOKAL = [
  "pengajuan-data.js",
  "pengaturan-admin.html",
  "pengingat-guru.js",
+ "panitia-spmb.js",
  "pengingat-kepsek.js",
  "riwayat-pengingat.html",
  "pengumuman-kepsek.js",

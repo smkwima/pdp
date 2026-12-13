@@ -34,6 +34,7 @@
 <script src="ijin-notif.js?v=2" defer></script>
 <script src="foto-profil.js?v=4" defer></script>
 <script src="pengingat-guru.js?v=4" defer></script>
+<script src="panitia-spmb.js?v=1" defer></script>
 <script src="sambutan-guru.js?v=2"></script>
 <script src="disiplin-saya.js?v=2"></script>
 <script src="penilaian-saya.js?v=2"></script>
@@ -705,6 +706,8 @@
       '<li><span>Login sebagai</span><span class="pt-tag">Guru</span></li></ul></div>' +
       panelTugasTambahan;
     if (window.lucide) lucide.createIcons();
+    // Guru yang ditugasi Panitia SPMB: kartu jumlah pendaftar (dimuat terpisah, gagal tidak mengganggu panel lain)
+    if (window.PanitiaSpmb) PanitiaSpmb.pasang(ta, uid);
   }
 
   // ---------- Rekap presensi hari ini (khusus Kepala Sekolah) ----------
