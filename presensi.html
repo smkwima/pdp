@@ -285,16 +285,34 @@ const sb = supabaseClient;
 // Database presensi ada di project Supabase TERPISAH (nrwexyezcbmsokelgkmp). Browser tidak memegang
 // kunci project itu: semua baca/tulis lewat Edge Function yang memverifikasi sesi login e-Rapor.
 const API_FN = "https://nrwexyezcbmsokelgkmp.supabase.co/functions/v1/presensi-api";
-async function api(action, body = {}, timeoutMs = 0) {
+// Umur token dari isi JWT-nya sendiri. Tidak memakai expires_at milik supabase-js, karena saat sinyal lemah PWA
+// (pwa-offline.js) bisa menyerahkan token LAMA yang ditandai "berlaku 60 detik" padahal sebenarnya sudah kedaluwarsa.
+const jwtHabisMs = t => { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp * 1000; } catch { return Infinity; } };
+async function tokenSegar() {
   const { data } = await sb.auth.getSession();
   if (!data.session) {
     if (!navigator.onLine) throw new TypeError("Tidak ada koneksi internet.");
     location.href = "index.html"; throw new Error("Sesi login habis. Silakan masuk lagi di PDP.");
   }
-  const ac = timeoutMs ? new AbortController() : null, tm = ac && setTimeout(() => ac.abort(), timeoutMs);
-  let r;
-  try { r = await fetch(API_FN, { method: "POST", signal: ac?.signal, headers: { "Content-Type": "application/json", "x-rapor-token": data.session.access_token }, body: JSON.stringify({ action, ...body }) }); }
-  finally { if (tm) clearTimeout(tm); }
+  let t = data.session.access_token;
+  if (jwtHabisMs(t) - Date.now() < 30000) { // token benar-benar kedaluwarsa: paksa perbarui
+    try { const r = await sb.auth.refreshSession(); if (r.data && r.data.session) t = r.data.session.access_token; } catch {}
+    // Masih kedaluwarsa = pembaruan belum bisa (sinyal lemah). Anggap masalah jaringan, bukan sesi habis; sesi tetap aman.
+    if (jwtHabisMs(t) - Date.now() < 5000) throw new TypeError("Sinyal lemah: sesi login belum bisa diperbarui. Coba lagi saat sinyal lebih baik.");
+  }
+  return t;
+}
+async function api(action, body = {}, timeoutMs = 0) {
+  const kirim = async token => {
+    const ac = timeoutMs ? new AbortController() : null, tm = ac && setTimeout(() => ac.abort(), timeoutMs);
+    try { return await fetch(API_FN, { method: "POST", signal: ac?.signal, headers: { "Content-Type": "application/json", "x-rapor-token": token }, body: JSON.stringify({ action, ...body }) }); }
+    finally { if (tm) clearTimeout(tm); }
+  };
+  const token = await tokenSegar();
+  let r = await kirim(token);
+  if (r.status === 401) { // sekali lagi dengan token yang baru diperbarui sebelum menyatakan sesi tidak valid
+    try { const x = await sb.auth.refreshSession(); if (x.data && x.data.session && x.data.session.access_token !== token) r = await kirim(x.data.session.access_token); } catch {}
+  }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "Server presensi menolak (" + r.status + ")");
   return j;

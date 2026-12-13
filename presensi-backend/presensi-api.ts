@@ -47,8 +47,10 @@ class Tolak extends Error { constructor(public msg: string, public status = 400)
 async function siapa(token: string) {
   if (!token) return null;
   const h = { apikey: RAPOR_ANON, Authorization: `Bearer ${token}` };
-  const u = await fetch(`${RAPOR_URL}/auth/v1/user`, { headers: h });
-  if (!u.ok) return null;
+  const u = await fetch(`${RAPOR_URL}/auth/v1/user`, { headers: h }).catch(() => null);
+  if (!u) throw new Tolak("Server login e-Rapor tidak terjangkau. Coba lagi sebentar.", 503);
+  if (u.status === 401 || u.status === 403) return null; // token benar-benar ditolak: sesi habis / tidak valid
+  if (!u.ok) throw new Tolak(`Server login e-Rapor sedang sibuk (${u.status}). Coba lagi sebentar.`, 503); // bukan salah sesi pengguna
   const { id } = await u.json();
   const p = await fetch(`${RAPOR_URL}/rest/v1/profiles?id=eq.${id}&select=role,kode_mesin,nama`, { headers: h });
   const rows = await p.json();
@@ -310,8 +312,10 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Gunakan POST" }, 405);
   if (!RAPOR_URL || !RAPOR_ANON) return json({ error: "Secret RAPOR_URL / RAPOR_ANON_KEY belum diisi." }, 500);
 
-  const me = await siapa(req.headers.get("x-rapor-token") ?? "");
-  if (!me) return json({ error: "Sesi login e-Rapor tidak valid. Login ulang." }, 401);
+  let me: Awaited<ReturnType<typeof siapa>>;
+  try { me = await siapa(req.headers.get("x-rapor-token") ?? ""); }
+  catch (e) { return e instanceof Tolak ? json({ error: e.msg }, e.status) : json({ error: String(e) }, 500); }
+  if (!me) return json({ error: "Sesi login e-Rapor habis atau tidak valid. Muat ulang halaman, atau keluar lalu masuk lagi di PDP." }, 401);
   const body = await req.json().catch(() => ({}));
   // Developer: HANYA boleh membaca angka kesehatan (ukuran DB, storage, tabel termasuk CP) untuk panel Kesehatan Sistem.
   if (me.role === "developer") {
