@@ -122,10 +122,9 @@
   .ps-fs video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
   .ps-fs__top { position: relative; z-index: 2; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 24px; color: #fff; font-size: 14px; font-weight: 700; text-align: center; background: linear-gradient(to bottom, rgba(0,0,0,.6), rgba(0,0,0,0)); }
   .ps-fs__wait { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; padding: 20px; color: #cbd5e1; font-size: 14px; font-weight: 600; background: #0f172a; }
-  .ps-fs__bar { position: relative; z-index: 2; margin-top: auto; display: flex; align-items: center; justify-content: space-between; padding: 24px 22px calc(26px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, rgba(0,0,0,.65), rgba(0,0,0,0)); }
-  .ps-fs__bar > * { flex: 1 1 0; }
-  .ps-fs__batal { justify-self: start; text-align: left; background: none; border: 0; color: #fff; font-size: 15px; font-weight: 700; padding: 12px 4px; cursor: pointer; }
-  .ps-fs__balik { text-align: right; background: none; border: 0; color: #fff; font-size: 14px; font-weight: 700; padding: 12px 4px; cursor: pointer; }
+  .ps-fs__bar { position: relative; z-index: 2; margin-top: auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 24px 22px calc(26px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(to top, rgba(0,0,0,.65), rgba(0,0,0,0)); }
+  .ps-fs__bar > :first-child { justify-self: start; } .ps-fs__bar > :last-child { justify-self: end; }
+  .ps-fs__batal, .ps-fs__balik { flex: 0 0 auto !important; min-width: 96px; text-align: center; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.55); border-radius: 999px; color: #fff; font-size: 14px; font-weight: 700; line-height: 1.2; padding: 11px 16px; cursor: pointer; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
   .ps-fs__snap { flex: none !important; width: 74px; height: 74px; border-radius: 50%; border: 5px solid #fff; background: rgba(255,255,255,.25); cursor: pointer; padding: 0; box-shadow: inset 0 0 0 5px #fff; }
   .ps-fs__snap:disabled { opacity: .4; }
   .ps-fs__snap:active:not(:disabled) { background: #fff; }
