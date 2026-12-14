@@ -6040,7 +6040,7 @@
     // (nilai kosong / belum diisi tidak ikut memblokir).
     // Hasil: { ok: boolean, error: boolean, daftar: [{mapel, kelas, kkm, jumlah}] }
     async function periksaTugasGuruMapel() {
-      var hasil = { ok: true, error: false, daftar: [] };
+      var hasil = { ok: true, error: false, daftar: [], ringkas: [] };
       try {
         var penRes = await supabaseClient
           .from('penugasan_guru')
@@ -6098,11 +6098,13 @@
             .eq('jenis', 'rapor')
             .in('siswa_id', ids);
           if (nRes.error) throw nRes.error;
+          var terisiN = (nRes.data || []).filter(function (r) { return r.nilai !== null && r.nilai !== undefined && r.nilai !== '' && !isNaN(Number(r.nilai)); }).length;
           var jumlah = (nRes.data || []).filter(function (r) {
             if (r.nilai === null || r.nilai === undefined || r.nilai === '') return false;
             var n = Number(r.nilai);
             return !isNaN(n) && n < kkm;
           }).length;
+          hasil.ringkas.push({ mapel: pn.mapel.nama, kelas: pn.kelas.nama, kkm: kkm, terisi: terisiN, jumlah: jumlah });
           if (jumlah > 0) {
             hasil.daftar.push({ mapel: pn.mapel.nama, kelas: pn.kelas.nama, kkm: kkm, jumlah: jumlah });
           }
@@ -6146,7 +6148,7 @@
         content.innerHTML = '<div class="panel-head"><div><div class="panel-head__title">Cetak Rapor — ' + escapeHtml(wk.kelas.nama) + '</div></div></div>' +
           '<div class="empty-state"><div class="empty-state__mark">!</div>' +
           '<div class="empty-state__title">Selesaikan tugas guru mapel terlebih dahulu</div>' +
-          '<div class="empty-state__desc">Cetak rapor kelas wali dikunci selama masih ada nilai mapel Anda yang di bawah KKM. Aturan ini berlaku sama untuk semua wali kelas agar adil.</div></div>' +
+          '<div class="empty-state__desc">Cetak rapor kelas wali dikunci selama masih ada nilai mapel Anda yang di bawah KKM.</div></div>' +
           rincian;
         return;
       }
@@ -6640,6 +6642,19 @@
       }
 
       renderDaftarSiswa();
+
+      // Keterangan hasil pemeriksaan aturan KKM (supaya jelas apa yang diperiksa).
+      var catatKunci;
+      if (!kunciAktif) {
+        catatKunci = 'Aturan kunci cetak rapor (nilai mapel di bawah KKM) sedang <strong>dinonaktifkan</strong> di Pengaturan Sekolah.';
+      } else if (!cekTugas.ringkas.length) {
+        catatKunci = 'Pemeriksaan KKM: tidak ada penugasan mengajar mapel untuk Anda di tahun ajaran ini, jadi tidak ada nilai yang diperiksa.';
+      } else {
+        catatKunci = 'Pemeriksaan KKM nilai mapel Anda (hanya Nilai Rapor yang sudah tersimpan): ' + cekTugas.ringkas.map(function (r) {
+          return escapeHtml(r.mapel) + ' ' + escapeHtml(r.kelas) + ' — ' + r.terisi + ' nilai terisi, ' + r.jumlah + ' di bawah KKM ' + r.kkm;
+        }).join('; ') + '.';
+      }
+      content.insertAdjacentHTML('afterbegin', '<div class="panel-note no-print" style="margin-bottom:10px;">' + catatKunci + '</div>');
     }
 
     // ================= WALI KELAS: Cetak Nilai Tengah Semester =================
