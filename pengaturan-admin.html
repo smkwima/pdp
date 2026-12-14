@@ -167,6 +167,11 @@
         '</div>' +
         '<div class="panel-note" style="margin:8px 0 0;padding:0;">Centang semua kalau tanda tangan mau dipakai di semua format cetak. Kalau tidak dicentang (atau belum ada gambar), ruang tanda tangan di format itu tetap kosong seperti biasa untuk ditandatangani tulis tangan.</div>' +
       '</div>' +
+      '<div class="field">' +
+        '<label>Aturan Cetak Rapor Wali Kelas</label>' +
+        '<label style="display:flex;align-items:center;gap:8px;font-weight:400;margin-top:4px;"><input type="checkbox" id="psKunciRaporKkm"' + (p.kunci_cetak_rapor_nilai_kkm !== false ? ' checked' : '') + '> Kunci Cetak Rapor bila guru (wali kelas) masih punya nilai mapel di bawah KKM</label>' +
+        '<div class="panel-note" style="margin:8px 0 0;padding:0;">Kalau aktif, wali kelas yang masih memiliki nilai mapel (yang dia ampu) di bawah KKM tidak bisa mencetak rapor kelasnya dan melihat pesan &quot;Selesaikan tugas guru mapel terlebih dahulu&quot;. Matikan untuk membuka kunci ini bagi semua wali kelas.</div>' +
+      '</div>' +
       '<button type="submit" class="btn-small btn-small--primary" style="align-self:flex-start;">Simpan</button>' +
       '</form>' +
       '<div id="profilSekolahMsg" style="margin-top:10px;"></div>';
@@ -257,13 +262,14 @@
         tampil_ttd_rapor: document.getElementById('psTampilRapor').checked,
         tampil_ttd_tengah_semester: document.getElementById('psTampilTengahSemester').checked,
         tampil_ttd_pkl: document.getElementById('psTampilPkl').checked,
+        kunci_cetak_rapor_nilai_kkm: document.getElementById('psKunciRaporKkm').checked,
         updated_at: new Date().toISOString()
       }, { onConflict: 'singleton' });
 
       if (upd.error) {
         var salahKolom = /column|schema cache/i.test(upd.error.message || '');
         msg.textContent = 'Gagal menyimpan: ' + upd.error.message +
-          (salahKolom ? ' — jalankan dulu migrasi_profil_sekolah_data_sekolah.sql di Supabase SQL Editor.' : '');
+          (salahKolom ? ' — jalankan dulu migrasi_profil_sekolah_data_sekolah.sql dan migrasi_kunci_rapor_kkm.sql di Supabase SQL Editor.' : '');
       } else {
         msg.textContent = 'Tersimpan.';
       }

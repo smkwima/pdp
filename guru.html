@@ -6028,6 +6028,94 @@
       });
     }
 
+    // ================= ATURAN KEADILAN: Cetak Rapor =================
+    // Guru yang juga wali kelas TIDAK boleh mencetak rapor kelasnya selama
+    // masih ada Nilai Rapor siswa di bawah KKM pada mapel yang dia ampu
+    // sendiri (sebagai guru mapel). Tujuannya adil: wali kelas harus
+    // menuntaskan tugas guru mapelnya (remedial / perbaikan nilai) dulu,
+    // sama seperti guru mapel lain yang harus menuntaskan nilainya.
+    // KKM acuan SAMA dengan menu Cek Nilai & Capaian: KKM buatan guru
+    // (pengaturan_penilaian) -> KKM mapel dari Admin -> 75.
+    // Hanya Nilai Rapor yang SUDAH TERSIMPAN dan angkanya < KKM yang dihitung
+    // (nilai kosong / belum diisi tidak ikut memblokir).
+    // Hasil: { ok: boolean, error: boolean, daftar: [{mapel, kelas, kkm, jumlah}] }
+    async function periksaTugasGuruMapel() {
+      var hasil = { ok: true, error: false, daftar: [] };
+      try {
+        var penRes = await supabaseClient
+          .from('penugasan_guru')
+          .select('kelas:kelas_id(id, nama), mapel:mapel_id(id, nama)')
+          .eq('guru_id', user.id)
+          .eq('tahun_ajaran_id', tahunAktif.id);
+        if (penRes.error) throw penRes.error;
+        var daftarPen = (penRes.data || []).filter(function (r) { return r.kelas && r.mapel; });
+        if (!daftarPen.length) return hasil; // tidak mengampu mapel -> tidak ada yang perlu dituntaskan
+
+        var mapelIds = [];
+        daftarPen.forEach(function (r) { if (mapelIds.indexOf(r.mapel.id) === -1) mapelIds.push(r.mapel.id); });
+
+        // KKM bawaan mapel (Admin)
+        var kkmAdmin = {};
+        var mRes = await supabaseClient.from('mata_pelajaran').select('id, kkm').in('id', mapelIds);
+        if (mRes.error) throw mRes.error;
+        (mRes.data || []).forEach(function (m) {
+          if (m.kkm !== null && m.kkm !== undefined) kkmAdmin[m.id] = Number(m.kkm);
+        });
+
+        // KKM buatan guru ini (per mapel + kelas)
+        var kkmGuru = {};
+        var cfgRes = await supabaseClient
+          .from('pengaturan_penilaian')
+          .select('mapel_id, kelas_id, kkm')
+          .eq('guru_id', user.id)
+          .eq('tahun_ajaran_id', tahunAktif.id);
+        if (cfgRes.error) throw cfgRes.error;
+        (cfgRes.data || []).forEach(function (r) {
+          if (r.kkm !== null && r.kkm !== undefined) kkmGuru[r.mapel_id + '|' + r.kelas_id] = Number(r.kkm);
+        });
+
+        // Siswa tiap kelas (cukup sekali per kelas)
+        var siswaPerKelas = {};
+        for (var i = 0; i < daftarPen.length; i++) {
+          var kid = daftarPen[i].kelas.id;
+          if (!siswaPerKelas[kid]) {
+            var sl = await ambilSiswaKelas(kid);
+            siswaPerKelas[kid] = sl.map(function (x) { return x.id; });
+          }
+        }
+
+        for (var j = 0; j < daftarPen.length; j++) {
+          var pn = daftarPen[j];
+          var ids = siswaPerKelas[pn.kelas.id] || [];
+          if (!ids.length) continue;
+          var kkm = (kkmGuru[pn.mapel.id + '|' + pn.kelas.id] !== undefined) ? kkmGuru[pn.mapel.id + '|' + pn.kelas.id]
+            : ((kkmAdmin[pn.mapel.id] !== undefined) ? kkmAdmin[pn.mapel.id] : 75);
+          var nRes = await supabaseClient
+            .from('nilai')
+            .select('siswa_id, nilai')
+            .eq('mapel_id', pn.mapel.id)
+            .eq('tahun_ajaran_id', tahunAktif.id)
+            .eq('jenis', 'rapor')
+            .in('siswa_id', ids);
+          if (nRes.error) throw nRes.error;
+          var jumlah = (nRes.data || []).filter(function (r) {
+            if (r.nilai === null || r.nilai === undefined || r.nilai === '') return false;
+            var n = Number(r.nilai);
+            return !isNaN(n) && n < kkm;
+          }).length;
+          if (jumlah > 0) {
+            hasil.daftar.push({ mapel: pn.mapel.nama, kelas: pn.kelas.nama, kkm: kkm, jumlah: jumlah });
+          }
+        }
+        hasil.ok = hasil.daftar.length === 0;
+      } catch (err) {
+        console.error('periksaTugasGuruMapel', err);
+        hasil.ok = false;
+        hasil.error = true;
+      }
+      return hasil;
+    }
+
     // ================= WALI KELAS: Cetak Rapor =================
     // Menggabungkan Nilai Rapor + Capaian Pembelajaran per mapel,
     // Nilai Ekstrakurikuler, Nilai Kokurikuler, dan rekap Presensi
@@ -6036,6 +6124,32 @@
     // dari situ user pilih printer fisik atau "Simpan sebagai PDF").
     async function renderCetakRapor(wk) {
       content.innerHTML = renderPlaceholder('Memuat...', 'Menyiapkan data cetak rapor kelas ' + wk.kelas.nama + '.');
+
+      // ---- Aturan keadilan: tuntaskan tugas guru mapel dulu ----
+      // Saklar di Pengaturan Sekolah (profil_sekolah.kunci_cetak_rapor_nilai_kkm).
+      // Default AKTIF; hanya nonaktif bila bernilai false.
+      var cfgKunciRes = await supabaseClient.from('profil_sekolah').select('*').maybeSingle();
+      var kunciAktif = !(cfgKunciRes.data && cfgKunciRes.data.kunci_cetak_rapor_nilai_kkm === false);
+      var cekTugas = kunciAktif ? await periksaTugasGuruMapel() : { ok: true, error: false, daftar: [] };
+      if (!cekTugas.ok) {
+        var rincian = '';
+        if (cekTugas.error) {
+          rincian = '<div class="panel-note" style="color:var(--danger);">Pemeriksaan nilai mapel Anda gagal dimuat. Muat ulang halaman lalu coba lagi.</div>';
+        } else {
+          rincian = '<div class="table-wrap" style="margin-top:14px;text-align:left;"><table class="data-table"><thead><tr>' +
+            '<th>Mapel</th><th>Kelas</th><th>KKM</th><th>Siswa di bawah KKM</th></tr></thead><tbody>' +
+            cekTugas.daftar.map(function (d) {
+              return '<tr><td>' + escapeHtml(d.mapel) + '</td><td>' + escapeHtml(d.kelas) + '</td><td>' + d.kkm + '</td><td><strong>' + d.jumlah + '</strong> siswa</td></tr>';
+            }).join('') + '</tbody></table></div>' +
+            '<div class="panel-note" style="margin-top:10px;">Buka menu <strong>Cek Nilai &amp; Capaian</strong> atau <strong>Input Nilai Mapel</strong> untuk menuntaskan nilai di atas (remedial / perbaikan), lalu simpan. Setelah semua nilai mapel Anda sudah mencapai KKM, Cetak Rapor kelas ' + escapeHtml(wk.kelas.nama) + ' akan terbuka otomatis.</div>';
+        }
+        content.innerHTML = '<div class="panel-head"><div><div class="panel-head__title">Cetak Rapor — ' + escapeHtml(wk.kelas.nama) + '</div></div></div>' +
+          '<div class="empty-state"><div class="empty-state__mark">!</div>' +
+          '<div class="empty-state__title">Selesaikan tugas guru mapel terlebih dahulu</div>' +
+          '<div class="empty-state__desc">Cetak rapor kelas wali dikunci selama masih ada nilai mapel Anda yang di bawah KKM. Aturan ini berlaku sama untuk semua wali kelas agar adil.</div></div>' +
+          rincian;
+        return;
+      }
 
       var siswaList = await ambilSiswaKelas(wk.kelas.id);
       if (!siswaList.length) {
