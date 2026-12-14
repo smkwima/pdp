@@ -11,7 +11,8 @@
  *               bila wali kelas (tahun ajaran aktif) ada tab "Target Siswa Kelas".
  *        KS   : hanya lihat data calon siswa yang sudah terinput.
  *        (Staf/Admin: pilihan otomatis "Wali Kelas" bila punya penugasan wali kelas.)
- *     Panitia  -> login MANUAL (kata sandi panitia) di tab baru. (guru bisa ditugaskan sebagai panitia)
+ *     Panitia  -> OTOMATIS bila guru/staf ditugaskan sebagai Panitia SPMB (menu Guru & Penugasan, tabel panitia_spmb);
+ *                 selain itu login MANUAL (kata sandi panitia) di tab baru.
  *     Admin    -> login MANUAL (kata sandi admin) di tab baru.
  *
  * Masuk otomatis: token sesi PDP dibawa lewat bagian # pada URL (tidak ikut dikirim ke
@@ -74,11 +75,16 @@
       var sw = await supabaseClient.from('siswa').select('id').eq('auth_user_id', user.id).maybeSingle();
       if (sw && sw.data) peran = 'siswa';
     }
-    var wali = [];
+    var wali = [], panitia = false;
     if (peran && peran !== 'siswa' && peran !== 'pengawas') {
       try {
         var ta = await supabaseClient.from('tahun_ajaran').select('id').eq('is_aktif', true).maybeSingle();
         if (ta && ta.data) {
+          // Guru/staf yang ditugaskan sebagai Panitia SPMB (tabel panitia_spmb) -> masuk Panitia otomatis
+          try {
+            var pn = await supabaseClient.from('panitia_spmb').select('id').eq('guru_id', user.id).eq('tahun_ajaran_id', ta.data.id).limit(1);
+            panitia = !!(pn && !pn.error && pn.data && pn.data.length);
+          } catch (e) { /* tabel belum ada -> bukan panitia */ }
           var wk = await supabaseClient.from('wali_kelas').select('kelas(nama)').eq('guru_id', user.id).eq('tahun_ajaran_id', ta.data.id);
           if (wk && !wk.error && wk.data) {
             wk.data.forEach(function (w) { if (w.kelas && w.kelas.nama && wali.indexOf(w.kelas.nama) < 0) wali.push(w.kelas.nama); });
@@ -86,7 +92,7 @@
         }
       } catch (e) { /* tanpa penugasan wali kelas */ }
     }
-    return { peran: peran, wali: wali };
+    return { peran: peran, wali: wali, panitia: panitia };
   }
 
   function bukaManual(portal) {
@@ -139,7 +145,9 @@
     }
     var opsi = [
       pertama,
-      { k: 'panitia', warna: 'oranye', ikon: '✅', nama: 'Panitia', tag: 'Login manual', desc: 'Verifikasi pendaftar dan rekap. Login dengan kata sandi panitia.' },
+      info.panitia
+        ? { k: 'panitia', warna: 'oranye', ikon: '✅', nama: 'Panitia', tag: 'Otomatis', desc: 'Anda ditugaskan sebagai Panitia SPMB. Verifikasi pendaftar dan rekap, masuk otomatis tanpa kata sandi.' }
+        : { k: 'panitia', warna: 'oranye', ikon: '✅', nama: 'Panitia', tag: 'Login manual', desc: 'Verifikasi pendaftar dan rekap. Login dengan kata sandi panitia.' },
       { k: 'admin', warna: 'ungu', ikon: '🔐', nama: 'Admin', tag: 'Login manual', desc: 'Pengaturan formulir, data master, dan kata sandi. Login dengan kata sandi admin.' }
     ];
 
@@ -149,7 +157,7 @@
     bg.innerHTML =
       '<div class="spmbp" role="dialog" aria-modal="true" aria-label="Masuk SPMB">' +
       '<div class="spmbp__h"><div><h3 class="spmbp__t">Masuk SPMB</h3>' +
-      '<p class="spmbp__s">Pilih masuk sebagai apa. Guru / Kepala Sekolah masuk otomatis; Panitia dan Admin login manual.</p></div>' +
+      '<p class="spmbp__s">Pilih masuk sebagai apa. Guru / Kepala Sekolah dan Panitia penugasan masuk otomatis; Admin login manual.</p></div>' +
       '<button type="button" class="spmbp__x" aria-label="Tutup">×</button></div>' +
       '<div class="spmbp__list">' + opsi.map(function (o) {
         return '<button type="button" class="spmbp__opt" data-k="' + o.k + '"' + (o.nonaktif ? ' disabled' : '') + '>' +
@@ -168,8 +176,8 @@
     bg.querySelectorAll('.spmbp__opt').forEach(function (b) {
       b.addEventListener('click', async function () {
         var k = b.getAttribute('data-k');
-        if (k === 'panitia' || k === 'admin') { bukaManual(k); tutup(); return; }
-        // guru / kepala sekolah / wali kelas: masuk otomatis
+        if (k === 'admin' || (k === 'panitia' && !info.panitia)) { bukaManual(k); tutup(); return; }
+        // guru / kepala sekolah / wali kelas / panitia penugasan: masuk otomatis
         b.disabled = true;
         try { await masukOtomatis(k); }
         catch (err) {
