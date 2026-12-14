@@ -59,7 +59,7 @@
     <nav class="menu-list" id="menuBI">
       <a href="#" class="menu-item" data-view="dashboard"><i data-lucide="layout-dashboard" class="menu-icon"></i><span class="menu-item__title">Data Siswa</span></a>
       <a href="#" class="menu-item" data-view="pengajuan"><i data-lucide="inbox" class="menu-icon"></i><span class="menu-item__title">Pengajuan Data Siswa</span></a>
-      <a href="#" class="menu-item" data-view="sinkron"><i data-lucide="refresh-cw" class="menu-icon"></i><span class="menu-item__title">Sinkron dari E-Rapor</span></a>
+      <a href="#" class="menu-item" data-view="sinkron"><i data-lucide="refresh-cw" class="menu-icon"></i><span class="menu-item__title">Sinkron Ulang E-Rapor</span></a>
       <a href="#" class="menu-item" data-view="excel"><i data-lucide="file-spreadsheet" class="menu-icon"></i><span class="menu-item__title">Unduh Excel</span></a>
       <a href="#" class="menu-item" data-view="terlewat"><i data-lucide="calendar-plus" class="menu-icon"></i><span class="menu-item__title">Isi Semester Terlewat</span></a>
       <a href="#" class="menu-item" data-view="cetak"><i data-lucide="printer" class="menu-icon"></i><span class="menu-item__title">Cetak Buku Induk</span></a>
@@ -161,6 +161,8 @@
     });
     setActive('dashboard');
     renderDashboard();
+    // Sinkron otomatis nilai/kehadiran kelas ini dari E-Rapor di latar belakang (maks. sekali per 10 menit).
+    BI.muatSiswa({ kelasId: kelas.id }).then(function (l) { return BI.autoTarik(l, { berkalaMenit: 10, kunci: 'kelas_' + kelas.id }); }).catch(function () {});
     // Notifikasi pengajuan pembetulan data siswa kelas ini (angka merah di menu + pop-up).
     if (window.PengajuanData) PengajuanData.pasangBadge(document.querySelector('#menuBI [data-view="pengajuan"]'));
   })();

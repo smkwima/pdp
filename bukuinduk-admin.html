@@ -62,7 +62,7 @@
       <a href="#" class="menu-item" data-view="siswa"><i data-lucide="book-user" class="menu-icon"></i><span class="menu-item__title">Data Induk Siswa</span></a>
       <a href="#" class="menu-item" data-view="pengajuan"><i data-lucide="inbox" class="menu-icon"></i><span class="menu-item__title">Pengajuan Data Siswa</span></a>
       <a href="#" class="menu-item" data-view="mutasi"><i data-lucide="arrow-right-left" class="menu-icon"></i><span class="menu-item__title">Mutasi & Kelulusan</span></a>
-      <a href="#" class="menu-item" data-view="sinkron"><i data-lucide="refresh-cw" class="menu-icon"></i><span class="menu-item__title">Sinkron dari E-Rapor</span></a>
+      <a href="#" class="menu-item" data-view="sinkron"><i data-lucide="refresh-cw" class="menu-icon"></i><span class="menu-item__title">Sinkron Ulang E-Rapor</span></a>
       <a href="#" class="menu-item" data-view="excel"><i data-lucide="file-spreadsheet" class="menu-icon"></i><span class="menu-item__title">Excel (Unduh/Impor)</span></a>
       <a href="#" class="menu-item" data-view="terlewat"><i data-lucide="calendar-plus" class="menu-icon"></i><span class="menu-item__title">Isi Semester Terlewat</span></a>
       <a href="#" class="menu-item" data-view="cetak"><i data-lucide="printer" class="menu-icon"></i><span class="menu-item__title">Cetak Buku Induk</span></a>
@@ -122,6 +122,8 @@
     var cnt = { aktif: 0, lulus: 0, pindah: 0, keluar: 0 };
     list.forEach(function (s) { cnt[s.status] = (cnt[s.status] || 0) + 1; });
     var aktif = list.filter(function (s) { return s.status === 'aktif'; });
+    // Sinkron otomatis dari E-Rapor di latar belakang (maks. sekali per 6 jam; tidak mengganggu tampilan).
+    if (!migrasiBelum) BI.autoTarik(aktif, { berkalaMenit: 360, kunci: 'admin' });
     var rata = aktif.length ? Math.round(aktif.reduce(function (t, s) { return t + BI.kelengkapan(s).persen; }, 0) / aktif.length) : 0;
     var tanpaKelas = aktif.filter(function (s) { return !s.kelas; }).length;
 
@@ -136,7 +138,7 @@
       '<div class="stat-card"><div class="stat-card__label">Semester terarsip</div><div class="stat-card__value">' + (arsip === null ? '—' : arsip) + '</div><div class="stat-card__sub">hasil tarik dari E-Rapor</div></div>' +
       '</div>' +
       '<div class="panel-note"><b>Cara kerja sinkron.</b> Biodata siswa memakai tabel yang sama dengan E-Rapor, jadi perubahan di Buku Induk langsung terlihat di E-Rapor (mis. Cetak Identitas) dan sebaliknya. ' +
-      'Nilai, kehadiran, ekskul & PKL dari E-Rapor diarsipkan ke Buku Induk lewat menu <b>Sinkron dari E-Rapor</b> (atau otomatis saat membuka tab Perkembangan Belajar siswa).</div>' +
+      'Nilai, kehadiran, ekskul & PKL dari E-Rapor diarsipkan ke Buku Induk <b>secara otomatis</b> (saat dashboard dibuka, saat tab Perkembangan Belajar dibuka, dan saat cetak/unduh Excel). Menu <b>Sinkron Ulang E-Rapor</b> hanya untuk memaksa sinkron sekarang.</div>' +
       '<div class="panel-note"><b>Foto siswa.</b> Foto kini disimpan di Supabase Storage (otomatis dikompres ≤ 50 KB), bukan di database. ' +
       'Jika ada foto lama yang masih tersimpan di database, pindahkan sekali saja: ' +
       '<button type="button" class="btn-small" id="biMigrasiFoto">Pindahkan foto lama ke Storage</button> <span id="biMigrasiFotoInfo"></span></div>';

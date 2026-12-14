@@ -5,7 +5,9 @@
  *
  * Alur data:
  *   E-Rapor -> Buku Induk : nilai, presensi, ekskul, kokurikuler per semester (PKL = mapel di semester 6)
- *                           DITARIK lalu diarsipkan (bi_riwayat_semester).
+ *                           DISINKRON OTOMATIS (BI.autoTarik) tiap Buku Induk dibuka / dicetak /
+ *                           diunduh, lalu diarsipkan (bi_riwayat_semester). Semester manual
+ *                           (dikunci) tidak ditimpa. Menu "Sinkron Ulang" hanya untuk memaksa.
  *   Buku Induk <-> E-Rapor: biodata dasar memakai tabel `siswa` yang sama,
  *                           jadi perubahan di mana pun langsung terlihat
  *                           di aplikasi satunya.
@@ -1237,12 +1239,64 @@
     return cacheMapel;
   }
 
+  // Bentuk kanonik (urutan kunci diurutkan) agar jsonb dari database bisa dibandingkan
+  // dengan data hasil hitung ulang.
+  function kanon(v) {
+    if (Array.isArray(v)) return '[' + v.map(kanon).join(',') + ']';
+    if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map(function (k) { return JSON.stringify(k) + ':' + kanon(v[k]); }).join(',') + '}';
+    return JSON.stringify(v === undefined ? null : v);
+  }
+  function tandaSemester(r) {
+    return kanon({
+      semester_ke: r.semester_ke == null ? null : Number(r.semester_ke), kelas_nama: r.kelas_nama || null,
+      nilai: (r.nilai || []).map(function (n) { return { mapel: n.mapel, kode: n.kode || null, nilai: Number(n.nilai), kkm: n.kkm == null ? null : Number(n.kkm), urut: n.urut == null ? null : Number(n.urut) }; }),
+      s: Number(r.jumlah_sakit) || 0, i: Number(r.jumlah_izin) || 0, a: Number(r.jumlah_alpha) || 0,
+      catatan: r.catatan_wali || null,
+      ekskul: (r.ekskul || []).map(function (e) { return { nama: e.nama, predikat: e.predikat || null }; }),
+      koku: (r.kokurikuler || []).map(function (k) { return { nama: k.nama || '', deskripsi: k.deskripsi || '' }; }),
+      pkl: r.nilai_pkl == null ? null : Number(r.nilai_pkl), sumber: r.sumber || null
+    });
+  }
+
+  // ===== Sinkron OTOMATIS dari E-Rapor =====
+  // Dipanggil sebelum Buku Induk membaca arsip semester (buka siswa, cetak, unduh Excel, dsb).
+  // - Tidak pernah melempar error (kegagalan hanya dicatat di console; data arsip lama tetap dipakai).
+  // - Siswa yang baru disinkron < AUTO_TTL ms lalu dilewati (cache sesi), kecuali opts.paksa.
+  // - opts.berkalaMenit + opts.kunci: dibatasi lewat localStorage (untuk sinkron latar belakang).
+  // - Bila akun tidak punya hak tulis arsip (mis. akun hanya-lihat), sinkron otomatis berhenti sendiri.
+  var AUTO_TTL = 3 * 60 * 1000;
+  var autoCache = {}, autoMati = false;
+  BI.autoTarik = async function (siswaList, opts) {
+    opts = opts || {};
+    if (autoMati || !siswaList || !siswaList.length) return null;
+    var now = Date.now();
+    if (opts.berkalaMenit && opts.kunci) {
+      try {
+        var terakhir = Number(g.localStorage.getItem('bi_auto_' + opts.kunci) || 0);
+        if (terakhir && now - terakhir < opts.berkalaMenit * 60000) return null;
+      } catch (e) { /* abaikan */ }
+    }
+    var perlu = opts.paksa ? siswaList : siswaList.filter(function (s) { return !autoCache[s.id] || now - autoCache[s.id] > AUTO_TTL; });
+    if (!perlu.length) return null;
+    try {
+      var h = await BI.tarikDariRapor(perlu, opts.onProgress);
+      perlu.forEach(function (s) { autoCache[s.id] = Date.now(); });
+      if (opts.berkalaMenit && opts.kunci) { try { g.localStorage.setItem('bi_auto_' + opts.kunci, String(Date.now())); } catch (e) { /* abaikan */ } }
+      return h;
+    } catch (e) {
+      var pesan = String((e && (e.message || e.code)) || e);
+      if (/row-level security|42501|permission denied/i.test(pesan)) autoMati = true;
+      if (g.console) console.warn('Sinkron otomatis E-Rapor gagal:', pesan);
+      return null;
+    }
+  };
+
   // Tarik nilai, presensi, ekskul, PKL & kokurikuler dari E-Rapor untuk daftar siswa,
   // lalu simpan sebagai arsip per semester. Baris yang "dikunci" (diisi
   // manual) tidak ditimpa.
   // Hasil: { siswa, diperbarui, dilewatiKunci, tanpaData }
   BI.tarikDariRapor = async function (siswaList, onProgress) {
-    var hasil = { siswa: siswaList.length, diperbarui: 0, dilewatiKunci: 0, tanpaData: 0, pklBelumSemester6: 0 };
+    var hasil = { siswa: siswaList.length, diperbarui: 0, tidakBerubah: 0, dilewatiKunci: 0, tanpaData: 0, pklBelumSemester6: 0 };
     var mapelMap = await ambilMapel();
     var ekskulRows = await pageAll(function (a, b) { return sb().from('ekstrakurikuler').select('id, nama').order('id').range(a, b); });
     var ekskulNama = {};
@@ -1269,8 +1323,10 @@
       try { pklRows = await inChunks(ids, function (p, a, b) { return sb().from('nilai_pkl').select('id, siswa_id, tahun_ajaran_id, sumber, nilai_akhir').in('siswa_id', p).order('id').range(a, b); }); } catch (e) { /* abaikan */ }
       try { kokuRows = await inChunks(ids, function (p, a, b) { return sb().from('nilai_kokurikuler').select('id, siswa_id, tahun_ajaran_id, nama_kegiatan, deskripsi').in('siswa_id', p).order('id').range(a, b); }); } catch (e) { /* abaikan */ }
       var lama = await inChunks(ids, function (p, a, b) {
-        return sb().from('bi_riwayat_semester').select('id, siswa_id, ta_nama, ta_semester, dikunci').in('siswa_id', p).order('id').range(a, b);
+        return sb().from('bi_riwayat_semester').select('id, siswa_id, ta_nama, ta_semester, semester_ke, kelas_nama, nilai, jumlah_sakit, jumlah_izin, jumlah_alpha, catatan_wali, ekskul, kokurikuler, nilai_pkl, sumber, dikunci').in('siswa_id', p).order('id').range(a, b);
       });
+      var lamaMap = {};
+      lama.forEach(function (r) { lamaMap[r.siswa_id + '|' + r.ta_nama + '|' + r.ta_semester] = r; });
 
       function kelompok(rows) {
         var m = {};
@@ -1332,7 +1388,7 @@
           return { nama: ekskulNama[e.ekstrakurikuler_id] || '—', predikat: nk ? nk.predikat : null };
         });
 
-        upserts.push({
+        var barisBaru = {
           siswa_id: r.siswa_id, ta_nama: r.ta.nama, ta_semester: r.ta.semester,
           semester_ke: hitungSemesterKe(r.kelas.tingkat, r.ta.semester), kelas_nama: r.kelas.nama,
           nilai: nilai,
@@ -1340,7 +1396,11 @@
           catatan_wali: pres ? (pres.catatan_wali_kelas || null) : null,
           ekskul: eks, nilai_pkl: null, kokurikuler: koku, sumber: 'rapor', dikunci: false,
           updated_by: BI.ctx.userId, updated_at: new Date().toISOString()
-        });
+        };
+        // Lewati bila isinya sama dengan arsip yang sudah ada (tidak perlu menulis ulang).
+        var ada = lamaMap[r.siswa_id + '|' + r.ta.nama + '|' + r.ta.semester];
+        if (ada && tandaSemester(ada) === tandaSemester(barisBaru)) { hasil.tidakBerubah++; return; }
+        upserts.push(barisBaru);
       });
 
       Object.keys(pklAkhir).forEach(function (sid) { if (!punyaSem6[sid]) hasil.pklBelumSemester6++; });
@@ -1420,24 +1480,24 @@
     return '<div class="section-title" style="margin-top:20px;">Kokurikuler</div>' + (d.length ?
       '<div class="table-wrap"><table class="data-table"><thead><tr><th>Tahun Ajaran</th><th>Semester</th><th>Nama Kegiatan</th><th>Deskripsi (Capaian)</th></tr></thead><tbody>' +
       d.map(function (k) { return '<tr><td>' + esc(k.ta) + '</td><td>' + esc(k.sem) + '</td><td>' + esc(k.nama || '—') + '</td><td style="white-space:pre-wrap;">' + esc(k.deskripsi || '—') + '</td></tr>'; }).join('') +
-      '</tbody></table></div>' : '<div class="panel-note">Belum ada data kokurikuler. Klik "Tarik Ulang dari E-Rapor" bila nilai kokurikuler sudah diisi di E-Rapor.</div>');
+      '</tbody></table></div>' : '<div class="panel-note">Belum ada data kokurikuler di E-Rapor. Begitu diisi di E-Rapor, otomatis muncul di sini.</div>');
   }
 
   async function renderPerkembangan(el, s, bolehUbah) {
     var rows;
-    try { rows = await BI.muatRiwayat(s.id); } catch (e) { el.innerHTML = '<div class="panel-note">' + esc(pesanError(e)) + '</div>'; return; }
-
-    if (!rows.length && bolehUbah) {
-      el.innerHTML = '<div class="panel-note">Mengambil data semester dari E-Rapor...</div>';
-      try { await BI.tarikDariRapor([s]); rows = await BI.muatRiwayat(s.id); } catch (e) { el.innerHTML = '<div class="panel-note">' + esc(pesanError(e)) + '</div>'; return; }
+    // Otomatis: setiap panel Perkembangan dibuka, data semester disinkron dulu dari E-Rapor.
+    if (bolehUbah) {
+      el.innerHTML = '<div class="panel-note">Menyinkronkan data semester dari E-Rapor...</div>';
+      await BI.autoTarik([s]);
     }
+    try { rows = await BI.muatRiwayat(s.id); } catch (e) { el.innerHTML = '<div class="panel-note">' + esc(pesanError(e)) + '</div>'; return; }
 
     var lg = legerHtml(rows);
     el.innerHTML =
       '<div class="toolbar" style="margin-top:6px;">' +
-      (bolehUbah ? '<button class="btn-small btn-small--primary" id="biTarik">⟳ Tarik Ulang dari E-Rapor</button>' : '') + '</div>' +
-      '<div class="panel-note">Data nilai, kehadiran, ekstrakurikuler & kokurikuler di bawah diambil dari E-Rapor dan diarsipkan di Buku Induk. Nilai akhir PKL (rata-rata nilai DUDI & penguji) masuk sebagai mata pelajaran pada semester 6. ' +
-      'Mata pelajaran hanya berasal dari E-Rapor. Semester tahun lama yang tidak ada di E-Rapor diisi lewat menu "Isi Semester Terlewat" (Excel) dan dikunci, tidak ditimpa saat tarik ulang.</div>' +
+      (bolehUbah ? '<button class="btn-small" id="biTarik" title="Data sudah disinkron otomatis tiap panel ini dibuka. Klik hanya bila ingin memaksa sinkron ulang.">⟳ Sinkron Ulang</button>' : '') + '</div>' +
+      '<div class="panel-note">Data nilai, kehadiran, ekstrakurikuler & kokurikuler di bawah <b>otomatis disinkronkan dari E-Rapor</b> setiap halaman ini dibuka, lalu diarsipkan di Buku Induk. Nilai akhir PKL (rata-rata nilai DUDI & penguji) masuk sebagai mata pelajaran pada semester 6. ' +
+      'Mata pelajaran hanya berasal dari E-Rapor. Semester tahun lama yang tidak ada di E-Rapor diisi lewat menu "Isi Semester Terlewat" (Excel) dan dikunci, tidak ditimpa saat sinkron.</div>' +
       (rows.length ? (lg ? '<div class="section-title">Nilai Rapor per Semester</div><div class="table-wrap"><table class="data-table"><thead>' + lg.head + '</thead><tbody>' + lg.body + '</tbody></table></div>' : '') +
         '<div class="section-title" style="margin-top:20px;">Kehadiran, Ekstrakurikuler & Catatan</div>' +
         '<div class="table-wrap"><table class="data-table"><thead><tr><th>Smt</th><th>Kelas</th><th>Tahun Ajaran</th><th>S</th><th>I</th><th>A</th><th>Ekstrakurikuler</th><th>Sumber</th><th></th></tr></thead><tbody>' +
@@ -1449,14 +1509,14 @@
             '<td style="white-space:nowrap;">' + (bolehUbah ? '<button class="btn-small" data-ubah="' + r.id + '">Ubah</button> <button class="btn-small btn-small--danger" data-hapus="' + r.id + '">Hapus</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' + kokuLayarHtml(rows)
         : '<div class="empty-state"><div class="empty-state__mark">！</div><div class="empty-state__title">Belum ada data semester</div>' +
-        '<div class="empty-state__desc">Belum ada nilai atau presensi di E-Rapor untuk siswa ini. Isi dulu nilainya di E-Rapor, atau untuk semester tahun lama gunakan menu "Isi Semester Terlewat".</div></div>');
+        '<div class="empty-state__desc">Belum ada nilai atau presensi di E-Rapor untuk siswa ini. Begitu nilainya diisi di E-Rapor, otomatis muncul di sini. Untuk semester tahun lama gunakan menu "Isi Semester Terlewat".</div></div>');
 
     var btnTarik = el.querySelector('#biTarik');
     if (btnTarik) btnTarik.addEventListener('click', async function () {
-      btnTarik.disabled = true; btnTarik.textContent = 'Menarik...';
+      btnTarik.disabled = true; btnTarik.textContent = 'Menyinkronkan...';
       try {
         var h = await BI.tarikDariRapor([s]);
-        alert('Selesai. ' + h.diperbarui + ' semester diperbarui' + (h.dilewatiKunci ? ', ' + h.dilewatiKunci + ' dilewati karena dikunci (manual)' : '') + '.' + (h.pklBelumSemester6 ? '\nNilai PKL sudah ada, tetapi semester 6 siswa ini belum ada di E-Rapor, jadi belum bisa ditaruh di semester 6.' : ''));
+        alert('Selesai. ' + h.diperbarui + ' semester diperbarui' + (h.tidakBerubah ? ', ' + h.tidakBerubah + ' sudah sama' : '') + (h.dilewatiKunci ? ', ' + h.dilewatiKunci + ' dilewati karena dikunci (manual)' : '') + '.' + (h.pklBelumSemester6 ? '\nNilai PKL sudah ada, tetapi semester 6 siswa ini belum ada di E-Rapor, jadi belum bisa ditaruh di semester 6.' : ''));
       } catch (e) { alert('Gagal menarik data: ' + pesanError(e)); }
       renderPerkembangan(el, s, bolehUbah);
     });
@@ -1649,6 +1709,7 @@
     w.document.write('<p style="font-family:sans-serif;">Menyiapkan cetak...</p>');
     try {
       var ids = list.map(function (s) { return s.id; });
+      if (jenis !== 'biodata') await BI.autoTarik(list);
       var fotoMap = await muatFotoBanyak(ids);
       var rwRows = await inChunks(ids, function (p, a, b) { return sb().from('bi_riwayat_semester').select('*').in('siswa_id', p).order('id').range(a, b); });
       var ctRows = await inChunks(ids, function (p, a, b) { return sb().from('bi_catatan').select('*').in('siswa_id', p).order('id').range(a, b); });
@@ -1740,6 +1801,7 @@
       // Cover & Daftar Siswa memakai TAHUN AJARAN PERTAMA dan KELAS di SEMESTER 1 (bukan kelas saat ini).
       var taNama1 = '', kelasNama1 = '', perkiraan = false;
       try {
+        await BI.autoTarik(list);
         var idsC = list.map(function (x) { return x.id; });
         var rw1 = await inChunks(idsC, function (p, a, b) { return sb().from('bi_riwayat_semester').select('id, siswa_id, ta_nama, kelas_nama').eq('semester_ke', 1).in('siswa_id', p).order('id').range(a, b); });
         var hit = {};
@@ -1755,7 +1817,7 @@
         kelasNama1 = nmK.replace(/^(\s*)(XII|XI|X)(?![A-Za-z])/i, '$1X');
         taNama1 = mta ? (Number(mta[1]) - geser) + '/' + (Number(mta[2]) - geser) : '';
         perkiraan = true;
-        if (!confirm('Data semester 1 siswa kelas ini belum ada di arsip Buku Induk (belum disinkron dari E-Rapor / diisi lewat Isi Semester Terlewat).\n\nCover & Daftar Siswa akan memakai PERKIRAAN: Kelas ' + kelasNama1 + ', Tahun Ajaran ' + (taNama1 || '-') + '.\n\nLanjutkan cetak?')) { w.close(); return; }
+        if (!confirm('Data semester 1 siswa kelas ini belum ada di arsip Buku Induk (belum ada nilai/presensi semester 1 di E-Rapor dan belum diisi lewat Isi Semester Terlewat).\n\nCover & Daftar Siswa akan memakai PERKIRAAN: Kelas ' + kelasNama1 + ', Tahun Ajaran ' + (taNama1 || '-') + '.\n\nLanjutkan cetak?')) { w.close(); return; }
       }
       var kelasCetak = Object.assign({}, kelas, { nama: kelasNama1 });
       // Siswa yang sudah pindah/keluar/lulus mungkin tidak punya data kelas di tahun ajaran berjalan.
@@ -2206,6 +2268,7 @@
       var ka = a.kelas ? a.kelas.nama : '', kb = b.kelas ? b.kelas.nama : '';
       return ka.localeCompare(kb) || ((a.no_absen == null ? 9999 : a.no_absen) - (b.no_absen == null ? 9999 : b.no_absen)) || String(a.nama).localeCompare(String(b.nama));
     });
+    await BI.autoTarik(list);
     var rows = await inChunks(list.map(function (s) { return s.id; }), function (p, a, b) {
       return sb().from('bi_riwayat_semester').select('*').in('siswa_id', p).order('id').range(a, b);
     });
@@ -2215,7 +2278,7 @@
     var daftarSem = (semKe ? [Number(semKe)] : [1, 2, 3, 4, 5, 6]).filter(function (k) {
       return list.some(function (s) { return by[s.id] && by[s.id][k]; });
     });
-    if (!daftarSem.length) throw new Error('Belum ada data nilai' + (semKe ? ' untuk semester ' + semKe : '') + ' di Buku Induk. Buka menu "Sinkron dari E-Rapor" lebih dulu, lalu unduh lagi.');
+    if (!daftarSem.length) throw new Error('Belum ada data nilai' + (semKe ? ' untuk semester ' + semKe : '') + ' di Buku Induk. Nilai belum diisi di E-Rapor untuk siswa/semester ini.');
 
     var wb = new ExcelJS.Workbook();
     wb.creator = 'Buku Induk — SMK Widya Mandala Tambak';
@@ -2593,12 +2656,12 @@
     var root = opts.root;
     var kelasList = opts.kelasId ? [] : await BI.muatKelas();
     root.innerHTML =
-      '<div class="panel-head"><div><div class="panel-head__title">Sinkron dari E-Rapor</div><div class="panel-head__desc">Tarik nilai rapor, kehadiran, ekstrakurikuler dan kokurikuler tiap semester (nilai akhir PKL masuk sebagai mapel di semester 6) dari E-Rapor ke arsip Buku Induk. Aman diulang; semester yang diisi manual (dikunci) tidak ditimpa.</div></div></div>' +
+      '<div class="panel-head"><div><div class="panel-head__title">Sinkron Ulang dari E-Rapor</div><div class="panel-head__desc">Nilai rapor, kehadiran, ekstrakurikuler dan kokurikuler tiap semester (nilai akhir PKL masuk sebagai mapel di semester 6) <b>sudah disinkronkan otomatis</b> dari E-Rapor setiap Buku Induk dibuka, dicetak, atau diunduh. Menu ini hanya untuk memaksa sinkron ulang sekarang. Aman diulang; semester yang diisi manual (dikunci) tidak ditimpa.</div></div></div>' +
       '<div class="panel-note">Biodata siswa (nama, NIS, TTL, alamat, orang tua, dll) tidak perlu disinkronkan: Buku Induk dan E-Rapor memakai tabel siswa yang sama, jadi otomatis sama.</div>' +
       '<div class="toolbar" style="align-items:flex-end;">' +
       (!opts.kelasId ? '<div class="field" style="margin-bottom:0;"><label>Cakupan</label><select id="sinCakupan"><option value="aktif">Semua siswa aktif</option><option value="semua">Semua siswa (termasuk lulus/pindah)</option>' +
         kelasList.map(function (k) { return '<option value="' + k.id + '">Kelas ' + esc(k.nama) + '</option>'; }).join('') + '</select></div>' : '') +
-      '<button class="btn-small btn-small--primary" id="sinMulai">⟳ Tarik dari E-Rapor</button></div>' +
+      '<button class="btn-small btn-small--primary" id="sinMulai">⟳ Sinkron Ulang Sekarang</button></div>' +
       '<div id="sinHasil"></div>' +
       (!opts.kelasId ? '<div id="auditMapel"></div>' : '');
     if (!opts.kelasId) BI.pasangAuditMapel(root.querySelector('#auditMapel'));
@@ -2615,7 +2678,7 @@
         else list = await BI.muatSiswa({ kelasId: cak });
         if (!list.length) { out.innerHTML = '<div class="panel-note">Tidak ada siswa pada cakupan ini.</div>'; btn.disabled = false; return; }
         var h = await BI.tarikDariRapor(list, function (n, t) { out.innerHTML = '<div class="panel-note">Memproses ' + n + ' dari ' + t + ' siswa...</div>'; });
-        out.innerHTML = '<div class="import-summary">Selesai.\n' + h.siswa + ' siswa diproses\n' + h.diperbarui + ' semester diperbarui/ditambahkan\n' +
+        out.innerHTML = '<div class="import-summary">Selesai.\n' + h.siswa + ' siswa diproses\n' + h.diperbarui + ' semester diperbarui/ditambahkan\n' + h.tidakBerubah + ' semester sudah sama (tidak diubah)\n' +
           h.dilewatiKunci + ' semester dilewati (dikunci/manual)\n' + h.tanpaData + ' semester dilewati (belum ada nilai/presensi di E-Rapor)' +
           (h.pklBelumSemester6 ? '\n' + h.pklBelumSemester6 + ' siswa punya nilai PKL tetapi belum punya semester 6 di E-Rapor (PKL belum ditaruh)' : '') + '</div>';
       } catch (e) { out.innerHTML = '<div class="import-summary" style="color:var(--danger);">Gagal: ' + esc(pesanError(e)) + '</div>'; }
@@ -3241,7 +3304,7 @@
       '<select id="exSem" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;font:inherit;"><option value="0">Semua semester (1 sheet per semester)</option>' +
       [1, 2, 3, 4, 5, 6].map(function (k) { return '<option value="' + k + '">Semester ' + k + '</option>'; }).join('') + '</select>' +
       '<button class="btn-small btn-small--primary" id="exNilai">⬇ Unduh Nilai (Excel)</button></div>' +
-      '<div class="panel-note" style="margin-top:-4px;">Berisi nilai tiap mata pelajaran, rata-rata, dan sakit/izin/alpha per siswa, dari arsip E-Rapor di Buku Induk. Nilai di bawah KKM berwarna merah. Bila kosong, jalankan menu "Sinkron dari E-Rapor" dulu.</div>' +
+      '<div class="panel-note" style="margin-top:-4px;">Berisi nilai tiap mata pelajaran, rata-rata, dan sakit/izin/alpha per siswa, dari arsip E-Rapor di Buku Induk. Nilai di bawah KKM berwarna merah. Data diambil otomatis dari E-Rapor saat diunduh.</div>' +
       '<div class="section-title">3. Impor</div>' +
       '<div class="toolbar" style="align-items:center;">' +
       '<label class="btn-small" style="cursor:pointer;">⬆ Pilih File Excel untuk Diimpor<input type="file" id="exFile" accept=".xlsx,.xls" style="display:none;"></label>' +
