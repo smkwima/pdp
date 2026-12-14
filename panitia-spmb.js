@@ -9,6 +9,8 @@
  * -> mendapat tiket bertanda tangan -> memanggil fungsi spmb_sso_count.
  *
  * Dipakai portal.html:  PanitiaSpmb.pasang(ta, uid)  setelah panel guru digambar.
+ * Posisi: di bawah "Guru & Staf Tidak Hadir Hari Ini", di atas "Modul Aplikasi"
+ * (wadah #psWadah + judul #secPs di portal.html).
  * "Lihat detail" memakai tautan data-sso="spmb" (pemilih peran SPMB di spmb-launcher.js).
  */
 (function () {
@@ -78,17 +80,18 @@
   }
 
   async function pasang(ta, uid) {
-    var panels = document.getElementById('panels');
-    if (!panels) return;
+    var wadah = document.getElementById('psWadah'), judul = document.getElementById('secPs');
+    if (!wadah) return;
     if (!(await adalahPanitia(ta, uid))) return;
     if (document.getElementById('psPanel')) return;
     pasangGaya();
+    if (judul) judul.style.display = '';
     var div = document.createElement('div');
     div.className = 'pt-panel';
     div.id = 'psPanel';
     div.innerHTML = '<h3 class="pt-panel__h"><i data-lucide="user-plus"></i>Pendaftar SPMB <span class="pt-tag" style="margin-left:6px;">Panitia</span></h3>' +
       '<div id="psIsi"><div class="ps-n">…</div><div class="ps-s">Memuat…</div></div>';
-    panels.insertBefore(div, panels.firstChild);
+    wadah.appendChild(div);
     if (window.lucide) lucide.createIcons();
     var isiEl = document.getElementById('psIsi');
     try {
