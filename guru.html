@@ -131,6 +131,18 @@
     return n > BATAS_CETAK_KEHADIRAN ? BATAS_CETAK_KEHADIRAN : n;
   }
 
+  // Konstanta fitur Siswa Bermasalah di Mapel (dipakai Input Nilai & menu Wali Kelas).
+  var SBM_KATEGORI = {
+    nilai: 'Nilai rendah / belum tuntas',
+    kehadiran: 'Sering tidak hadir / bolos',
+    sikap: 'Sikap / perilaku di kelas',
+    tugas: 'Tidak mengumpulkan tugas',
+    lainnya: 'Lainnya'
+  };
+  var SBM_STATUS = { baru: 'Baru', ditindaklanjuti: 'Ditindaklanjuti', selesai: 'Selesai' };
+  var SBM_CATATAN_KOSONG = '(tanpa catatan)';
+
+
   function escapeHtml(s) {
     return (s === null || s === undefined) ? '' : String(s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -500,9 +512,28 @@
         setActiveMenuItem(itemAnalisis);
         renderAnalisisWali(waliKelas);
       });
+      // Siswa Bermasalah di Mapel — tanda dari guru mapel untuk kelas wali.
+      var itemSbmWali = document.createElement('a');
+      itemSbmWali.href = '#';
+      itemSbmWali.className = 'menu-item';
+      itemSbmWali.innerHTML = '<i data-lucide="user-x" class="menu-icon"></i><span class="menu-item__title">Siswa Bermasalah</span><span class="menu-item__sub" id="subSbmWali">' + waliKelas.kelas.nama + '</span>';
+      itemSbmWali.addEventListener('click', function (e) {
+        e.preventDefault();
+        setActiveMenuItem(itemSbmWali);
+        renderSiswaBermasalahWali(waliKelas);
+      });
+      // Jumlah tanda baru (diam-diam diabaikan bila tabel belum dibuat).
+      supabaseClient.from('siswa_bermasalah_mapel').select('id', { count: 'exact', head: true })
+        .eq('kelas_id', waliKelas.kelas.id).eq('tahun_ajaran_id', tahunAktif.id).eq('status', 'baru')
+        .then(function (r) {
+          if (r && !r.error && r.count > 0) {
+            var el = document.getElementById('subSbmWali');
+            if (el) el.textContent = waliKelas.kelas.nama + ' · ' + r.count + ' baru';
+          }
+        }, function () {});
       // Urutan menu Wali Kelas: Presensi → Catatan Wali Kelas → Rekap Nilai
       // → Rekap Leger → Pelanggaran → Analisis Nilai.
-      [itemPresensi, itemCatatanWali, itemRekap, itemLeger, itemPelanggaran, itemAnalisis].forEach(function (el) {
+      [itemPresensi, itemCatatanWali, itemRekap, itemLeger, itemPelanggaran, itemSbmWali, itemAnalisis].forEach(function (el) {
         menuWali.appendChild(el);
       });
 
@@ -1767,6 +1798,19 @@
       var nilaiMap = {};
       (nilaiRes.data || []).forEach(function (r) { nilaiMap[r.siswa_id] = r; });
 
+      // ---------- Penanda "Siswa Bermasalah" (ceklis di daftar nilai) ----------
+      // Satu siswa = satu tanda aktif (status baru / ditindaklanjuti) per mapel & kelas.
+      var sbmRes = await supabaseClient
+        .from('siswa_bermasalah_mapel')
+        .select('id, siswa_id, kategori, catatan, status')
+        .eq('guru_id', user.id).eq('mapel_id', p.mapel.id)
+        .eq('kelas_id', p.kelas.id).eq('tahun_ajaran_id', tahunAktif.id)
+        .neq('status', 'selesai')
+        .order('dibuat_pada', { ascending: true });
+      var sbmMap = {};
+      (sbmRes.data || []).forEach(function (r) { sbmMap[r.siswa_id] = r; });
+      var sbmSiap = !sbmRes.error; // false bila migrasi belum dijalankan
+
       // ---------- Nilai per TP ----------
       var nilaiTpRes = await supabaseClient
         .from('nilai_tp')
@@ -1937,6 +1981,23 @@
           'data-siswa="' + s.id + '" value="' + v + '"></td>';
       }
 
+      var SBM_OPSI = [['nilai', 'Nilai'], ['kehadiran', 'Hadir'], ['sikap', 'Sikap'], ['tugas', 'Tugas'], ['lainnya', 'Lain']];
+      function selBermasalah(s) {
+        if (!sbmSiap) return '<td class="col-sbm"><span style="font-size:11px;color:var(--ink-faint);">—</span></td>';
+        var r = sbmMap[s.id];
+        var on = !!r;
+        return '<td class="col-sbm" data-guard-ignore data-sbm-sel="' + s.id + '" style="min-width:150px;">' +
+          '<label style="display:flex;align-items:center;gap:6px;font-weight:600;font-size:12px;cursor:pointer;">' +
+          '<input type="checkbox" class="sbm-cek" data-siswa="' + s.id + '"' + (on ? ' checked' : '') + '> Bermasalah</label>' +
+          '<div class="sbm-detail" style="' + (on ? '' : 'display:none;') + 'margin-top:4px;">' +
+          '<select class="sbm-kat" style="width:100%;margin-bottom:3px;">' + SBM_OPSI.map(function (o2) {
+            return '<option value="' + o2[0] + '"' + (on && r.kategori === o2[0] ? ' selected' : '') + '>' + o2[1] + '</option>';
+          }).join('') + '</select>' +
+          '<input type="text" class="sbm-note" maxlength="500" placeholder="Catatan untuk wali kelas…" value="' + escapeHtml(on && r.catatan && r.catatan !== SBM_CATATAN_KOSONG ? r.catatan : '') + '" style="width:100%;">' +
+          '<div class="sbm-info" style="font-size:11px;color:var(--ink-soft);margin-top:2px;">' + (on && r.status === 'ditindaklanjuti' ? 'Sedang ditindaklanjuti wali kelas' : '') + '</div>' +
+          '</div></td>';
+      }
+
       var rowsHtml = siswaList.map(function (s, i) {
         var n = nilaiMap[s.id] || {};
         var selMapel = isPAI
@@ -1945,7 +2006,7 @@
 
         var tersimpanCapaian = (n.capaian_pembelajaran !== null && n.capaian_pembelajaran !== undefined) ? n.capaian_pembelajaran : '';
 
-        return '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(s.nis || '—') + '</td><td>' + escapeHtml(s.nama) + '</td>' + selMapel +
+        return '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(s.nis || '—') + '</td><td>' + escapeHtml(s.nama) + '</td>' + selBermasalah(s) + selMapel +
           tpList.map(function (tp) { return inputTpHtml(s, tp); }).join('') +
           '<td class="col-hitung" data-rata-siswa="' + s.id + '">—</td>' +
           inputAngkaHtml(s, 'pts-input', n.nilai_pts) +
@@ -2025,7 +2086,7 @@
         '<div id="importSummaryNilai"></div>' +
         '<div id="nilaiMsg"></div>' +
         legendaTp +
-        '<div class="table-wrap"><table class="data-table"><thead><tr><th>No</th><th>NIS</th><th>Nama</th>' + kolomMapel +
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th>No</th><th>NIS</th><th>Nama</th><th>Siswa Bermasalah</th>' + kolomMapel +
         headerTp +
         '<th class="col-hitung">Rata TP</th>' +
         '<th class="col-tp">Tengah Smt</th>' +
@@ -2034,6 +2095,74 @@
         '<th>Capaian Pembelajaran</th></tr></thead>' +
         '<tbody>' + rowsHtml + '</tbody></table></div>';
       SimpanAtas.pasang('btnSimpanNilai');
+
+      // ---------- Ceklis "Siswa Bermasalah" ----------
+      // Tersimpan langsung saat dicentang (terpisah dari tombol Simpan Nilai).
+      // Wali kelas melihatnya di menu Wali Kelas > Siswa Bermasalah.
+      function sbmPesan(td, teks, galat) {
+        var el = td.querySelector('.sbm-info');
+        if (!el) return;
+        el.textContent = teks || '';
+        el.style.color = galat ? 'var(--danger)' : 'var(--ink-soft)';
+      }
+      function sbmGalatTabel(err) {
+        return /relation|does not exist|schema cache/i.test((err && err.message) || '')
+          ? 'Jalankan dulu migrasi_siswa_bermasalah_mapel.sql di Supabase.' : 'Gagal: ' + ((err && err.message) || '');
+      }
+      content.querySelectorAll('.sbm-cek').forEach(function (cek) {
+        cek.addEventListener('change', async function () {
+          var td = cek.closest('td');
+          var siswaId = cek.getAttribute('data-siswa');
+          var detail = td.querySelector('.sbm-detail');
+          cek.disabled = true;
+          if (cek.checked) {
+            var kat = td.querySelector('.sbm-kat').value;
+            var cat = td.querySelector('.sbm-note').value.trim() || SBM_CATATAN_KOSONG;
+            var ins = await supabaseClient.from('siswa_bermasalah_mapel').insert({
+              siswa_id: siswaId, kelas_id: p.kelas.id, mapel_id: p.mapel.id,
+              tahun_ajaran_id: tahunAktif.id, guru_id: user.id, kategori: kat, catatan: cat
+            }).select('id, siswa_id, kategori, catatan, status').single();
+            cek.disabled = false;
+            if (ins.error) {
+              cek.checked = false;
+              detail.style.display = '';
+              sbmPesan(td, sbmGalatTabel(ins.error), true);
+              return;
+            }
+            sbmMap[siswaId] = ins.data;
+            detail.style.display = '';
+            sbmPesan(td, 'Ditandai — wali kelas akan melihatnya.', false);
+          } else {
+            var r = sbmMap[siswaId];
+            if (!r) { cek.disabled = false; detail.style.display = 'none'; return; }
+            var del = await supabaseClient.from('siswa_bermasalah_mapel').delete().eq('id', r.id).select('id');
+            cek.disabled = false;
+            if (del.error || !del.data || !del.data.length) {
+              // Sudah ditindaklanjuti wali kelas (hanya tanda "baru" yang boleh dibatalkan) atau gagal.
+              cek.checked = true;
+              sbmPesan(td, del.error ? sbmGalatTabel(del.error) : 'Tidak bisa dibatalkan: sudah ditindaklanjuti wali kelas.', true);
+              return;
+            }
+            delete sbmMap[siswaId];
+            detail.style.display = 'none';
+            td.querySelector('.sbm-note').value = '';
+            sbmPesan(td, '', false);
+          }
+        });
+      });
+      async function sbmSimpanDetail(td) {
+        var cek = td.querySelector('.sbm-cek');
+        var r = sbmMap[cek.getAttribute('data-siswa')];
+        if (!cek.checked || !r) return;
+        var upd = await supabaseClient.from('siswa_bermasalah_mapel').update({
+          kategori: td.querySelector('.sbm-kat').value,
+          catatan: td.querySelector('.sbm-note').value.trim() || SBM_CATATAN_KOSONG
+        }).eq('id', r.id);
+        sbmPesan(td, upd.error ? sbmGalatTabel(upd.error) : 'Tersimpan.', !!upd.error);
+      }
+      content.querySelectorAll('.sbm-kat, .sbm-note').forEach(function (el) {
+        el.addEventListener('change', function () { sbmSimpanDetail(el.closest('td')); });
+      });
 
       // ---------- Menandai textarea yang masih "otomatis" ----------
       // Teks yang pernah disunting manual oleh guru tidak boleh tertimpa
@@ -6028,6 +6157,102 @@
       });
     }
 
+    // ================= SISWA BERMASALAH DI MAPEL =================
+    // Guru mapel menandai siswa yang bermasalah di mapelnya; wali kelas
+    // melihat semua tanda untuk kelasnya dan menindaklanjuti.
+    // Tabel: siswa_bermasalah_mapel (lihat migrasi_siswa_bermasalah_mapel.sql).
+    function sbmChipStatus(st) {
+      var cls = st === 'selesai' ? 'chip--aktif' : (st === 'ditindaklanjuti' ? 'chip--muted' : 'chip--danger');
+      return '<span class="chip ' + cls + '">' + escapeHtml(SBM_STATUS[st] || st) + '</span>';
+    }
+    function sbmTanggal(iso) {
+      if (!iso) return '—';
+      var d = new Date(iso);
+      return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    function sbmPesanTabel(err) {
+      var m = (err && err.message) || '';
+      return /relation|does not exist|schema cache/i.test(m)
+        ? ' — jalankan dulu migrasi_siswa_bermasalah_mapel.sql di Supabase SQL Editor.' : '';
+    }
+
+    // ---- Sisi WALI KELAS ----
+    async function renderSiswaBermasalahWali(wk) {
+      content.innerHTML = renderPlaceholder('Memuat...', 'Mengambil tanda dari guru mapel untuk kelas ' + escapeHtml(wk.kelas.nama) + '.');
+      var state = { filter: 'aktif' };
+
+      async function gambar() {
+        var res = await supabaseClient
+          .from('siswa_bermasalah_mapel')
+          .select('id, kategori, catatan, status, tindak_lanjut, tindak_lanjut_pada, dibuat_pada, siswa:siswa_id(nama, nis), mapel:mapel_id(nama), guru:guru_id(nama)')
+          .eq('kelas_id', wk.kelas.id).eq('tahun_ajaran_id', tahunAktif.id)
+          .order('dibuat_pada', { ascending: false });
+        var semua = res.data || [];
+        var galat = res.error ? '<div class="panel-note" style="color:var(--danger);">Gagal memuat: ' + escapeHtml(res.error.message) + sbmPesanTabel(res.error) + '</div>' : '';
+        var jmlBaru = semua.filter(function (r) { return r.status === 'baru'; }).length;
+        var jmlProses = semua.filter(function (r) { return r.status === 'ditindaklanjuti'; }).length;
+        var rows = semua.filter(function (r) {
+          if (state.filter === 'aktif') return r.status !== 'selesai';
+          if (state.filter === 'semua') return true;
+          return r.status === state.filter;
+        });
+
+        content.innerHTML =
+          '<div class="panel-head"><div><div class="panel-head__title">Siswa Bermasalah di Mapel — ' + escapeHtml(wk.kelas.nama) + '</div>' +
+          '<div class="panel-head__desc">Tanda dari guru mapel untuk siswa kelas Anda. Isi tindak lanjut dan ubah status setelah ditangani.</div></div></div>' +
+          galat +
+          '<div class="stat-grid">' +
+          '<div class="stat-card"><div class="stat-card__label">Baru</div><div class="stat-card__value">' + jmlBaru + '</div><div class="stat-card__sub">belum ditindaklanjuti</div></div>' +
+          '<div class="stat-card"><div class="stat-card__label">Ditindaklanjuti</div><div class="stat-card__value">' + jmlProses + '</div><div class="stat-card__sub">sedang ditangani</div></div>' +
+          '<div class="stat-card"><div class="stat-card__label">Total</div><div class="stat-card__value">' + semua.length + '</div><div class="stat-card__sub">semester ini</div></div></div>' +
+          '<div class="cek-filter"><div class="field"><label>Tampilkan</label><select id="sbmFilter">' +
+          [['aktif', 'Belum selesai'], ['baru', 'Baru'], ['ditindaklanjuti', 'Ditindaklanjuti'], ['selesai', 'Selesai'], ['semua', 'Semua']].map(function (o) {
+            return '<option value="' + o[0] + '"' + (state.filter === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+          }).join('') + '</select></div></div>' +
+          '<div id="sbmMsgW" style="margin:6px 0;"></div>' +
+          (rows.length ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Tanggal</th><th>Siswa</th><th>Mapel / Guru</th><th>Jenis &amp; catatan guru</th><th>Status</th><th>Tindak lanjut</th><th></th></tr></thead><tbody>' +
+          rows.map(function (r) {
+            return '<tr data-sbm="' + r.id + '"><td>' + sbmTanggal(r.dibuat_pada) + '</td>' +
+              '<td>' + escapeHtml(r.siswa ? r.siswa.nama : '—') + '</td>' +
+              '<td>' + escapeHtml(r.mapel ? r.mapel.nama : '—') + '<div style="font-size:11px;color:var(--ink-soft);">' + escapeHtml(r.guru ? r.guru.nama : '—') + '</div></td>' +
+              '<td style="white-space:normal;min-width:220px;"><strong>' + escapeHtml(SBM_KATEGORI[r.kategori] || r.kategori) + '</strong><div>' + (r.catatan === SBM_CATATAN_KOSONG ? '<span style="color:var(--ink-faint);">Tanpa catatan</span>' : escapeHtml(r.catatan)) + '</div></td>' +
+              '<td><select class="sbm-status">' + Object.keys(SBM_STATUS).map(function (k) {
+                return '<option value="' + k + '"' + (r.status === k ? ' selected' : '') + '>' + SBM_STATUS[k] + '</option>';
+              }).join('') + '</select></td>' +
+              '<td style="min-width:220px;"><textarea class="sbm-tl" rows="2" maxlength="500" placeholder="Tulis tindak lanjut (mis. memanggil siswa, menghubungi orang tua)…" style="width:100%;">' + escapeHtml(r.tindak_lanjut || '') + '</textarea>' +
+              (r.tindak_lanjut_pada ? '<div style="font-size:11px;color:var(--ink-faint);">Diperbarui ' + sbmTanggal(r.tindak_lanjut_pada) + '</div>' : '') + '</td>' +
+              '<td><button type="button" class="btn-small btn-small--primary" data-simpan-sbm="' + r.id + '">Simpan</button></td></tr>';
+          }).join('') + '</tbody></table></div>'
+          : '<div class="empty-state"><div class="empty-state__desc">Tidak ada data untuk filter ini.</div></div>');
+
+        content.querySelector('#sbmFilter').addEventListener('change', function () { state.filter = this.value; gambar(); });
+        var msg = content.querySelector('#sbmMsgW');
+        content.querySelectorAll('[data-simpan-sbm]').forEach(function (b) {
+          b.addEventListener('click', async function () {
+            var tr = b.closest('tr');
+            var status = tr.querySelector('.sbm-status').value;
+            var tl = tr.querySelector('.sbm-tl').value.trim();
+            if (status !== 'baru' && !tl && status !== 'selesai') {
+              msg.innerHTML = '<div class="panel-note" style="color:var(--danger);">Isi catatan tindak lanjut dulu.</div>';
+              return;
+            }
+            b.disabled = true; b.textContent = 'Menyimpan...';
+            var upd = await supabaseClient.from('siswa_bermasalah_mapel')
+              .update({ status: status, tindak_lanjut: tl || null }).eq('id', b.getAttribute('data-simpan-sbm'));
+            if (upd.error) {
+              b.disabled = false; b.textContent = 'Simpan';
+              msg.innerHTML = '<div class="panel-note" style="color:var(--danger);">Gagal menyimpan: ' + escapeHtml(upd.error.message) + '</div>';
+              return;
+            }
+            await gambar();
+            var m2 = content.querySelector('#sbmMsgW');
+            if (m2) m2.innerHTML = '<div class="panel-note">Tindak lanjut tersimpan.</div>';
+          });
+        });
+      }
+      await gambar();
+    }
+
     // ================= ATURAN KEADILAN: Cetak Rapor =================
     // Guru yang juga wali kelas TIDAK boleh mencetak rapor kelasnya selama
     // masih ada Nilai Rapor siswa di bawah KKM pada mapel yang dia ampu
@@ -6040,7 +6265,7 @@
     // (nilai kosong / belum diisi tidak ikut memblokir).
     // Hasil: { ok: boolean, error: boolean, daftar: [{mapel, kelas, kkm, jumlah}] }
     async function periksaTugasGuruMapel() {
-      var hasil = { ok: true, error: false, daftar: [] };
+      var hasil = { ok: true, error: false, daftar: [], ringkas: [] };
       try {
         var penRes = await supabaseClient
           .from('penugasan_guru')
@@ -6098,11 +6323,13 @@
             .eq('jenis', 'rapor')
             .in('siswa_id', ids);
           if (nRes.error) throw nRes.error;
+          var terisiN = (nRes.data || []).filter(function (r) { return r.nilai !== null && r.nilai !== undefined && r.nilai !== '' && !isNaN(Number(r.nilai)); }).length;
           var jumlah = (nRes.data || []).filter(function (r) {
             if (r.nilai === null || r.nilai === undefined || r.nilai === '') return false;
             var n = Number(r.nilai);
             return !isNaN(n) && n < kkm;
           }).length;
+          hasil.ringkas.push({ mapel: pn.mapel.nama, kelas: pn.kelas.nama, kkm: kkm, terisi: terisiN, jumlah: jumlah });
           if (jumlah > 0) {
             hasil.daftar.push({ mapel: pn.mapel.nama, kelas: pn.kelas.nama, kkm: kkm, jumlah: jumlah });
           }
@@ -6146,7 +6373,7 @@
         content.innerHTML = '<div class="panel-head"><div><div class="panel-head__title">Cetak Rapor — ' + escapeHtml(wk.kelas.nama) + '</div></div></div>' +
           '<div class="empty-state"><div class="empty-state__mark">!</div>' +
           '<div class="empty-state__title">Selesaikan tugas guru mapel terlebih dahulu</div>' +
-          '<div class="empty-state__desc">Cetak rapor kelas wali dikunci selama masih ada nilai mapel Anda yang di bawah KKM. Aturan ini berlaku sama untuk semua wali kelas agar adil.</div></div>' +
+          '<div class="empty-state__desc">Cetak rapor kelas wali dikunci selama masih ada nilai mapel Anda yang di bawah KKM.</div></div>' +
           rincian;
         return;
       }
@@ -6640,6 +6867,19 @@
       }
 
       renderDaftarSiswa();
+
+      // Keterangan hasil pemeriksaan aturan KKM (supaya jelas apa yang diperiksa).
+      var catatKunci;
+      if (!kunciAktif) {
+        catatKunci = 'Aturan kunci cetak rapor (nilai mapel di bawah KKM) sedang <strong>dinonaktifkan</strong> di Pengaturan Sekolah.';
+      } else if (!cekTugas.ringkas.length) {
+        catatKunci = 'Pemeriksaan KKM: tidak ada penugasan mengajar mapel untuk Anda di tahun ajaran ini, jadi tidak ada nilai yang diperiksa.';
+      } else {
+        catatKunci = 'Pemeriksaan KKM nilai mapel Anda (hanya Nilai Rapor yang sudah tersimpan): ' + cekTugas.ringkas.map(function (r) {
+          return escapeHtml(r.mapel) + ' ' + escapeHtml(r.kelas) + ' — ' + r.terisi + ' nilai terisi, ' + r.jumlah + ' di bawah KKM ' + r.kkm;
+        }).join('; ') + '.';
+      }
+      content.insertAdjacentHTML('afterbegin', '<div class="panel-note no-print" style="margin-bottom:10px;">' + catatKunci + '</div>');
     }
 
     // ================= WALI KELAS: Cetak Nilai Tengah Semester =================
