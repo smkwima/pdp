@@ -4,8 +4,9 @@
  * Tautan SPMB (atribut data-sso="spmb") dicegat:
  *
  *   Akun siswa          -> LANGSUNG masuk Portal Siswa SPMB, tanpa kotak pilihan.
- *   Guru, Kepala Sekolah, Staf, Admin -> muncul pilihan masuk sebagai:
- *     Guru / Kepala Sekolah -> OTOMATIS.
+ *   Akun Kepala Sekolah -> LANGSUNG masuk sebagai Kepala Sekolah (hanya lihat), tanpa kotak pilihan.
+ *   Guru, Staf, Admin   -> muncul pilihan masuk sebagai:
+ *     Guru -> OTOMATIS.
  *        Guru : lihat pendaftar, input calon siswa, edit/hapus data miliknya sendiri;
  *               bila wali kelas (tahun ajaran aktif) ada tab "Target Siswa Kelas".
  *        KS   : hanya lihat data calon siswa yang sudah terinput.
@@ -196,6 +197,7 @@
       var info = await kenaliPengguna();
       if (info.peran === 'pengawas') { alert('SPMB tidak tersedia untuk Pengawas Sekolah.'); sedangBuka = false; return; }
       if (info.peran === 'siswa') { await masukOtomatis('siswa'); return; } // siswa: langsung masuk
+      if (info.peran === 'kepsek') { await masukOtomatis('ks'); return; }    // kepala sekolah: langsung masuk sebagai Kepala Sekolah, tanpa kotak pilihan
       tampilkanPilihan(info);
     } catch (err) {
       sedangBuka = false;
