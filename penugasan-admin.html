@@ -2316,25 +2316,29 @@
   async function renderPanitiaSpmb() {
     if (!tahunAktif) { content.innerHTML = pesanBelumAdaTahunAktif('menetapkan panitia SPMB'); return; }
 
-    var dasar = await muatDataDasarPenugasan();
-    var guruList = dasar.guruList;
+    // Panitia boleh guru ATAU staf (role 'staf' belum valid bila migrasi staf belum dijalankan -> pakai guru saja)
+    var pg = await supabaseClient.from('profiles').select('id, nama, role').in('role', ['guru', 'staf']).order('nama');
+    if (pg.error) pg = await supabaseClient.from('profiles').select('id, nama, role').eq('role', 'guru').order('nama');
+    var guruList = (pg.data || []).map(function (x) {
+      return { id: x.id, nama: x.nama + (x.role === 'staf' ? ' (Staf)' : '') };
+    });
 
     content.innerHTML =
       '<div class="panel-head"><div><div class="panel-head__title">Panitia SPMB — Penugasan Panitia</div>' +
-      '<div class="panel-head__desc">Guru yang ditugaskan sebagai panitia SPMB otomatis mendapat rekap jumlah pendaftar SPMB (seperti di dashboard Kepala Sekolah) di dashboardnya. Satu guru cukup ditetapkan sekali per tahun ajaran. Berlaku untuk Tahun Ajaran ' + escapeHtml(tahunAktif.nama) + '.</div></div></div>' +
+      '<div class="panel-head__desc">Guru atau staf yang ditugaskan sebagai panitia SPMB otomatis mendapat rekap jumlah pendaftar SPMB (seperti di dashboard Kepala Sekolah) di dashboardnya. Satu orang cukup ditetapkan sekali per tahun ajaran. Berlaku untuk Tahun Ajaran ' + escapeHtml(tahunAktif.nama) + '.</div></div></div>' +
       '<form class="add-form" id="formPanitia">' +
-      '<div class="field"><label>Guru</label><select id="pnGuru">' + opsiHtml(guruList) + '</select></div>' +
+      '<div class="field"><label>Guru / Staf</label><select id="pnGuru">' + opsiHtml(guruList) + '</select></div>' +
       '<button type="submit" class="btn-small btn-small--primary">Tetapkan</button>' +
       '</form>' +
-      '<div class="table-wrap"><table class="data-table"><thead><tr><th>Guru</th><th></th></tr></thead><tbody id="pnBody"></tbody></table></div>';
+      '<div class="table-wrap"><table class="data-table"><thead><tr><th>Nama</th><th></th></tr></thead><tbody id="pnBody"></tbody></table></div>';
 
     if (guruList.length === 0) {
-      content.insertAdjacentHTML('beforeend', '<div class="panel-note">Belum ada akun dengan role "guru". Tambahkan lewat menu "Guru".</div>');
+      content.insertAdjacentHTML('beforeend', '<div class="panel-note">Belum ada akun guru atau staf. Tambahkan lewat menu "Guru".</div>');
     }
 
     document.getElementById('formPanitia').addEventListener('submit', async function (e) {
       e.preventDefault();
-      if (!guruList.length) { alert('Belum ada guru.'); return; }
+      if (!guruList.length) { alert('Belum ada guru atau staf.'); return; }
       var res = await supabaseClient.from('panitia_spmb').insert({
         guru_id: document.getElementById('pnGuru').value,
         tahun_ajaran_id: tahunAktif.id
@@ -2342,7 +2346,7 @@
       if (res.error) {
         var m = res.error.message || '';
         alert(/duplicate|unique/i.test(m)
-          ? 'Guru ini sudah menjadi panitia SPMB pada tahun ajaran aktif.'
+          ? 'Orang ini sudah menjadi panitia SPMB pada tahun ajaran aktif.'
           : 'Gagal menetapkan: ' + m + (/panitia_spmb/.test(m) ? '\n\nPastikan migrasi_panitia_spmb.sql sudah dijalankan di Supabase PDP.' : ''));
         return;
       }
@@ -2350,7 +2354,7 @@
     });
 
     var res = await supabaseClient.from('panitia_spmb')
-      .select('id, guru:guru_id(nama)')
+      .select('id, guru:guru_id(nama, role)')
       .eq('tahun_ajaran_id', tahunAktif.id);
     var pnBody = document.getElementById('pnBody');
     if (res.error) {
@@ -2362,7 +2366,7 @@
     pnBody.innerHTML = rows.length ? '' : '<tr><td colspan="2">Belum ada panitia SPMB ditetapkan di tahun ajaran ini.</td></tr>';
     rows.forEach(function (r) {
       var tr = document.createElement('tr');
-      tr.innerHTML = '<td>' + escapeHtml(r.guru.nama) + '</td>' +
+      tr.innerHTML = '<td>' + escapeHtml(r.guru.nama) + (r.guru.role === 'staf' ? ' <span class="chip chip--muted">Staf</span>' : '') + '</td>' +
         '<td style="white-space:nowrap;"><button class="btn-small btn-small--danger" data-hapus>Hapus</button></td>';
       tr.querySelector('[data-hapus]').addEventListener('click', async function () {
         if (!confirm('Cabut penugasan panitia SPMB untuk ' + r.guru.nama + '?')) return;

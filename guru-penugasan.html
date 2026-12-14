@@ -264,7 +264,7 @@
         .select('id, guru_id, ekstrakurikuler_id, guru:guru_id(nama)').eq('tahun_ajaran_id', ta)
         .then(function (r) { if (r.error) catat('pembina', r.error); else d.pembina = (r.data || []).filter(function (x) { return x.guru; }); }),
 
-      supabaseClient.from('panitia_spmb').select('id, guru_id, guru:guru_id(nama)').eq('tahun_ajaran_id', ta)
+      supabaseClient.from('panitia_spmb').select('id, guru_id, guru:guru_id(nama, role)').eq('tahun_ajaran_id', ta)
         .then(function (r) { if (r.error) catat('panitia', r.error); else d.panitia = (r.data || []).filter(function (x) { return x.guru; }); }),
 
       supabaseClient.from('penyusun_soal_psaj').select('id, guru_id, guru:guru_id(nama), mapel:mapel_id(nama)').eq('tahun_ajaran_id', ta)
@@ -686,16 +686,16 @@
   }
 
   function renderPanitia() {
-    var h = kepala('Panitia SPMB', 'Guru yang ditugaskan sebagai panitia SPMB' + (tahunAktif ? ' pada Tahun Ajaran ' + esc(tahunAktif.nama) : '') +
+    var h = kepala('Panitia SPMB', 'Guru dan staf yang ditugaskan sebagai panitia SPMB' + (tahunAktif ? ' pada Tahun Ajaran ' + esc(tahunAktif.nama) : '') +
       '. Mereka melihat rekap jumlah pendaftar SPMB di dashboardnya.');
     if (!tahunAktif) { content.innerHTML = h + tanpaTahun('data panitia SPMB'); return; }
     if (D.galat.panitia) { content.innerHTML = h + kosong('Data panitia SPMB belum dapat dimuat', esc(D.galat.panitia)); return; }
     var daftar = D.panitia.slice().sort(function (a, b) { return banding(a.guru.nama, b.guru.nama); });
-    if (!daftar.length) { content.innerHTML = h + kosong('Belum ada panitia SPMB', 'Admin belum menetapkan guru sebagai panitia SPMB.'); return; }
+    if (!daftar.length) { content.innerHTML = h + kosong('Belum ada panitia SPMB', 'Admin belum menetapkan guru atau staf sebagai panitia SPMB.'); return; }
     content.innerHTML = h +
       '<div class="stat-grid">' + kartu('user-plus', 'Panitia SPMB', daftar.length) + '</div>' +
-      '<div class="table-wrap" style="overflow:auto;"><table class="data-table"><thead><tr><th>Nama Guru</th></tr></thead><tbody>' +
-      daftar.map(function (p) { return '<tr><td><b>' + esc(p.guru.nama) + '</b></td></tr>'; }).join('') + '</tbody></table></div>';
+      '<div class="table-wrap" style="overflow:auto;"><table class="data-table"><thead><tr><th>Nama</th></tr></thead><tbody>' +
+      daftar.map(function (p) { return '<tr><td><b>' + esc(p.guru.nama) + '</b>' + (p.guru.role === 'staf' ? ' <span class="chip chip--muted">Staf</span>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>';
   }
 
   // =====================================================================
