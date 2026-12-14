@@ -107,6 +107,7 @@
       <a href="#" class="menu-item" data-view="intra"><i data-lucide="briefcase" class="menu-icon"></i><span class="menu-item__title">Intrakurikuler</span></a>
       <a href="#" class="menu-item" data-view="koku"><i data-lucide="sparkles" class="menu-icon"></i><span class="menu-item__title">Kokurikuler</span></a>
       <a href="#" class="menu-item" data-view="ekskul"><i data-lucide="medal" class="menu-icon"></i><span class="menu-item__title">Ekstrakurikuler</span></a>
+      <a href="#" class="menu-item" data-view="psaj"><i data-lucide="file-pen-line" class="menu-icon"></i><span class="menu-item__title">Penyusun Soal PSAJ</span></a>
       <a href="#" class="menu-item" data-view="panitia"><i data-lucide="user-plus" class="menu-icon"></i><span class="menu-item__title">Panitia SPMB</span></a>
     </nav>
 
@@ -235,7 +236,7 @@
     d.urutKelas = {};
     d.kelas.forEach(function (x, i) { d.urutKelas[x.nama] = i; });
 
-    d.penugasan = []; d.wali = []; d.kegiatan = []; d.pj = []; d.ekskul = []; d.pembina = []; d.panitia = []; d.peserta = {};
+    d.penugasan = []; d.wali = []; d.kegiatan = []; d.pj = []; d.ekskul = []; d.pembina = []; d.panitia = []; d.psaj = []; d.peserta = {};
     if (!tahunAktif) return d;
     var ta = tahunAktif.id;
 
@@ -264,7 +265,10 @@
         .then(function (r) { if (r.error) catat('pembina', r.error); else d.pembina = (r.data || []).filter(function (x) { return x.guru; }); }),
 
       supabaseClient.from('panitia_spmb').select('id, guru_id, guru:guru_id(nama)').eq('tahun_ajaran_id', ta)
-        .then(function (r) { if (r.error) catat('panitia', r.error); else d.panitia = (r.data || []).filter(function (x) { return x.guru; }); })
+        .then(function (r) { if (r.error) catat('panitia', r.error); else d.panitia = (r.data || []).filter(function (x) { return x.guru; }); }),
+
+      supabaseClient.from('penyusun_soal_psaj').select('id, guru_id, guru:guru_id(nama), mapel:mapel_id(nama)').eq('tahun_ajaran_id', ta)
+        .then(function (r) { if (r.error) catat('psaj', r.error); else d.psaj = (r.data || []).filter(function (x) { return x.guru && x.mapel; }); })
     ];
     await Promise.all(jobs);
 
@@ -662,6 +666,25 @@
     });
   }
 
+  function renderPsaj() {
+    var h = kepala('Penyusun Soal PSAJ', 'Guru penyusun soal PSAJ (Penilaian Sumatif Akhir Jenjang) per mata pelajaran' +
+      (tahunAktif ? ', Tahun Ajaran ' + esc(tahunAktif.nama) : '') + '. PSAJ berada di luar semester.');
+    if (!tahunAktif) { content.innerHTML = h + tanpaTahun('data penyusun soal PSAJ'); return; }
+    if (D.galat.psaj) { content.innerHTML = h + kosong('Data penyusun soal PSAJ belum dapat dimuat', esc(D.galat.psaj)); return; }
+    if (!D.psaj.length) { content.innerHTML = h + kosong('Belum ada penyusun soal PSAJ', 'Admin belum menetapkan guru penyusun soal PSAJ.'); return; }
+    var perMapel = {};
+    D.psaj.forEach(function (p) { (perMapel[p.mapel.nama] = perMapel[p.mapel.nama] || []).push(p.guru.nama); });
+    var namaMapel = Object.keys(perMapel).sort(banding);
+    var guruSet = {}; D.psaj.forEach(function (p) { guruSet[p.guru_id] = true; });
+    content.innerHTML = h +
+      '<div class="stat-grid">' + kartu('file-pen-line', 'Mapel PSAJ', namaMapel.length) + kartu('users', 'Guru Penyusun', Object.keys(guruSet).length) + '</div>' +
+      '<div class="table-wrap" style="overflow:auto;"><table class="data-table"><thead><tr><th>Mata Pelajaran</th><th>Penyusun Soal</th></tr></thead><tbody>' +
+      namaMapel.map(function (m) {
+        return '<tr><td><b>' + esc(m) + '</b></td><td><div class="gp-chips">' +
+          perMapel[m].sort(banding).map(function (n) { return '<span class="chip chip--muted">' + esc(n) + '</span>'; }).join('') + '</div></td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+
   function renderPanitia() {
     var h = kepala('Panitia SPMB', 'Guru yang ditugaskan sebagai panitia SPMB' + (tahunAktif ? ' pada Tahun Ajaran ' + esc(tahunAktif.nama) : '') +
       '. Mereka melihat rekap jumlah pendaftar SPMB di dashboardnya.');
@@ -678,7 +701,7 @@
   // =====================================================================
   // NAVIGASI & MULAI
   // =====================================================================
-  var VIEWS = { guru: renderGuru, intra: renderIntra, koku: renderKoku, ekskul: renderEkskul, panitia: renderPanitia };
+  var VIEWS = { guru: renderGuru, intra: renderIntra, koku: renderKoku, ekskul: renderEkskul, panitia: renderPanitia, psaj: renderPsaj };
 
   function setActiveMenu(view) {
     document.querySelectorAll('#menuGP .menu-item').forEach(function (m) {

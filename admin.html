@@ -1080,7 +1080,9 @@
     var semesterChecklistHtml = [1, 2, 3, 4, 5, 6].map(function (n) {
       return '<label style="display:flex;align-items:center;gap:6px;font-weight:400;">' +
         '<input type="checkbox" class="mSemesterChk" value="' + n + '"> Semester ' + n + '</label>';
-    }).join('');
+    }).join('') +
+      '<label style="display:flex;align-items:center;gap:6px;font-weight:600;">' +
+      '<input type="checkbox" id="mPsajChk"> PSAJ</label>';
 
     content.innerHTML =
       '<div class="panel-head"><div><div class="panel-head__title">Mata Pelajaran</div>' +
@@ -1093,7 +1095,7 @@
       '<div class="field"><label>KKM</label><input type="number" id="mKkm" value="75"></div>' +
       '<div class="field"><label>Urutan pada Rapor</label><input type="number" id="mUrutan" placeholder="1"></div>' +
       '<div class="field"><label>Kelas</label><select id="mBerlaku"><option value="semua">Semua Kelas</option><option value="tertentu">Kelas Tertentu</option></select></div>' +
-      '<div class="field"><label>Semester</label><select id="mBerlakuSemester"><option value="semua">Semua Semester (1-6)</option><option value="tertentu">Semester Tertentu</option></select></div>' +
+      '<div class="field"><label>Semester</label><select id="mBerlakuSemester"><option value="semua">Semua Semester (1-6)</option><option value="tertentu">Semester Tertentu</option><option value="psaj">Hanya PSAJ (di luar semester)</option></select></div>' +
       '<div class="field"><label>Mapel Agama Untuk</label><select id="mAgama">' + opsiAgamaMapelHtml('') + '</select></div>' +
       '<button type="submit" class="btn-small btn-small--primary">Tambah</button>' +
       '</form>' +
@@ -1103,7 +1105,7 @@
       '<div style="display:flex;flex-wrap:wrap;gap:8px 18px;">' + kelasChecklistHtml + '</div>' +
       '</div>' +
       '<div id="mSemesterTertentuWrap" style="display:none;margin:0 0 20px;">' +
-      '<label style="font-weight:600;font-size:13px;display:block;margin-bottom:8px;">Pilih semester (1-6) yang memakai mapel ini</label>' +
+      '<label style="font-weight:600;font-size:13px;display:block;margin-bottom:8px;">Pilih semester (1-6) yang memakai mapel ini. PSAJ = Penilaian Sumatif Akhir Jenjang (di luar semester); mapel ber-PSAJ bisa ditugaskan penyusun soalnya di Guru &amp; Penugasan.</label>' +
       '<div style="display:flex;flex-wrap:wrap;gap:8px 18px;">' + semesterChecklistHtml + '</div>' +
       '</div>' +
       '<div class="toolbar">' +
@@ -1140,16 +1142,19 @@
         if (!kelasIds.length) { alert('Pilih minimal satu kelas untuk mapel dengan "Kelas Tertentu".'); return; }
       }
 
-      var berlakuSemester = berlakuSemesterSelect.value;
+      var pilihanSemester = berlakuSemesterSelect.value;     // semua | tertentu | psaj (hanya PSAJ)
+      var untukPsaj = pilihanSemester === 'psaj';
+      var berlakuSemester = untukPsaj ? 'tertentu' : pilihanSemester;
       var semesterList = [];
-      if (berlakuSemester === 'tertentu') {
+      if (pilihanSemester === 'tertentu') {
         document.querySelectorAll('.mSemesterChk:checked').forEach(function (chk) { semesterList.push(parseInt(chk.value, 10)); });
-        if (!semesterList.length) { alert('Pilih minimal satu semester untuk mapel dengan "Semester Tertentu".'); return; }
+        untukPsaj = document.getElementById('mPsajChk').checked;
+        if (!semesterList.length && !untukPsaj) { alert('Pilih minimal satu semester atau PSAJ untuk mapel dengan "Semester Tertentu".'); return; }
       }
 
       var urutanVal = document.getElementById('mUrutan').value.trim();
 
-      var res = await supabaseClient.from('mata_pelajaran').insert({
+      var payload = {
         kode: document.getElementById('mKode').value.trim() || null,
         nama: nama,
         jenis_mapel: document.getElementById('mJenis').value,
@@ -1158,7 +1163,9 @@
         berlaku_untuk: berlaku,
         berlaku_semester: berlakuSemester,
         agama_spesifik: document.getElementById('mAgama').value || null
-      }).select('id').single();
+      };
+      if (untukPsaj) payload.untuk_psaj = true;   // kolom baru (migrasi_psaj.sql)
+      var res = await supabaseClient.from('mata_pelajaran').insert(payload).select('id').single();
 
       if (res.error) { alert('Gagal menambah: ' + res.error.message); return; }
 
@@ -1168,7 +1175,7 @@
         if (relRes.error) { alert('Mapel tersimpan, tapi gagal menyimpan daftar kelasnya: ' + relRes.error.message); }
       }
 
-      if (berlakuSemester === 'tertentu') {
+      if (berlakuSemester === 'tertentu' && semesterList.length) {
         var semRows = semesterList.map(function (n) { return { mapel_id: res.data.id, semester_ke: n }; });
         var semRes = await supabaseClient.from('mapel_semester').insert(semRows);
         if (semRes.error) { alert('Mapel tersimpan, tapi gagal menyimpan daftar semesternya: ' + semRes.error.message); }
@@ -1179,9 +1186,16 @@
 
     var listRes = await supabaseClient
       .from('mata_pelajaran')
-      .select('id, kode, nama, jenis_mapel, kkm, urutan_rapor, berlaku_untuk, berlaku_semester, agama_spesifik')
+      .select('id, kode, nama, jenis_mapel, kkm, urutan_rapor, berlaku_untuk, berlaku_semester, agama_spesifik, untuk_psaj')
       .order('urutan_rapor', { ascending: true, nullsFirst: false })
       .order('nama');
+    if (listRes.error) {   // kolom untuk_psaj belum ada (migrasi_psaj.sql belum dijalankan): muat tanpa kolom itu
+      listRes = await supabaseClient
+        .from('mata_pelajaran')
+        .select('id, kode, nama, jenis_mapel, kkm, urutan_rapor, berlaku_untuk, berlaku_semester, agama_spesifik')
+        .order('urutan_rapor', { ascending: true, nullsFirst: false })
+        .order('nama');
+    }
     var rows = listRes.data || [];
 
     var jenisLabel = { umum: 'A. Mata Pelajaran Umum', kejuruan: 'B. Mata Pelajaran Kejuruan' };
@@ -1220,7 +1234,7 @@
         : 'Semua Kelas';
 
       var semesterHtml = r.berlaku_semester === 'tertentu'
-        ? (mapelSemesterMap[r.id] || []).map(function (n) { return 'Sem ' + n; }).join(', ') || '<span style="color:var(--ink-soft);">— belum dipilih —</span>'
+        ? (mapelSemesterMap[r.id] || []).map(function (n) { return 'Sem ' + n; }).concat(r.untuk_psaj ? ['PSAJ'] : []).join(', ') || '<span style="color:var(--ink-soft);">— belum dipilih —</span>'
         : 'Semua Semester';
 
       var namaHtml = escapeHtml(r.nama) + (r.agama_spesifik ? ' <span class="chip chip--muted">Agama: ' + escapeHtml(r.agama_spesifik) + '</span>' : '');
@@ -1277,7 +1291,12 @@
         var checked = semesterTerpilih.indexOf(n) !== -1 ? ' checked' : '';
         return '<label style="display:flex;align-items:center;gap:6px;font-weight:400;">' +
           '<input type="checkbox" class="mSemesterChkEdit" value="' + n + '"' + checked + '> Semester ' + n + '</label>';
-      }).join('');
+      }).join('') +
+        '<label style="display:flex;align-items:center;gap:6px;font-weight:600;">' +
+        '<input type="checkbox" id="f_mPsajChk"' + (existing.untuk_psaj ? ' checked' : '') + '> PSAJ</label>';
+      // PSAJ saja (tanpa semester) ditampilkan sebagai pilihan "Hanya PSAJ"
+      var modeSemesterEdit = existing.berlaku_semester !== 'tertentu' ? 'semua'
+        : (existing.untuk_psaj && !semesterTerpilih.length ? 'psaj' : 'tertentu');
 
       var overlay = document.createElement('div');
       overlay.className = 'modal-overlay';
@@ -1300,8 +1319,9 @@
         '<option value="tertentu"' + (existing.berlaku_untuk === 'tertentu' ? ' selected' : '') + '>Kelas Tertentu</option>' +
         '</select></div>' +
         '<div class="field"><label>Semester</label><select id="f_mBerlakuSemester">' +
-        '<option value="semua"' + (existing.berlaku_semester !== 'tertentu' ? ' selected' : '') + '>Semua Semester (1-6)</option>' +
-        '<option value="tertentu"' + (existing.berlaku_semester === 'tertentu' ? ' selected' : '') + '>Semester Tertentu</option>' +
+        '<option value="semua"' + (modeSemesterEdit === 'semua' ? ' selected' : '') + '>Semua Semester (1-6)</option>' +
+        '<option value="tertentu"' + (modeSemesterEdit === 'tertentu' ? ' selected' : '') + '>Semester Tertentu</option>' +
+        '<option value="psaj"' + (modeSemesterEdit === 'psaj' ? ' selected' : '') + '>Hanya PSAJ (di luar semester)</option>' +
         '</select></div>' +
         '<div class="field"><label>Mapel Agama Untuk</label><select id="f_mAgama">' + opsiAgamaMapelHtml(existing.agama_spesifik || '') + '</select></div>' +
         '</div>' +
@@ -1309,7 +1329,7 @@
         '<label style="font-weight:600;font-size:13px;display:block;margin-bottom:8px;">Pilih kelas yang memakai mapel ini</label>' +
         '<div style="display:flex;flex-wrap:wrap;gap:8px 18px;">' + kelasChecklistEditHtml + '</div>' +
         '</div>' +
-        '<div id="f_mSemesterTertentuWrap" style="display:' + (existing.berlaku_semester === 'tertentu' ? 'block' : 'none') + ';margin:0 0 20px;">' +
+        '<div id="f_mSemesterTertentuWrap" style="display:' + (modeSemesterEdit === 'tertentu' ? 'block' : 'none') + ';margin:0 0 20px;">' +
         '<label style="font-weight:600;font-size:13px;display:block;margin-bottom:8px;">Pilih semester (1-6) yang memakai mapel ini</label>' +
         '<div style="display:flex;flex-wrap:wrap;gap:8px 18px;">' + semesterChecklistEditHtml + '</div>' +
         '</div>' +
@@ -1350,11 +1370,14 @@
           if (!kelasIdsBaru.length) { alert('Pilih minimal satu kelas untuk mapel dengan "Kelas Tertentu".'); return; }
         }
 
-        var berlakuSemesterBaru = fBerlakuSemesterSelect.value;
+        var pilihanSemesterBaru = fBerlakuSemesterSelect.value;   // semua | tertentu | psaj
+        var untukPsajBaru = pilihanSemesterBaru === 'psaj';
+        var berlakuSemesterBaru = untukPsajBaru ? 'tertentu' : pilihanSemesterBaru;
         var semesterListBaru = [];
-        if (berlakuSemesterBaru === 'tertentu') {
+        if (pilihanSemesterBaru === 'tertentu') {
           document.querySelectorAll('.mSemesterChkEdit:checked').forEach(function (chk) { semesterListBaru.push(parseInt(chk.value, 10)); });
-          if (!semesterListBaru.length) { alert('Pilih minimal satu semester untuk mapel dengan "Semester Tertentu".'); return; }
+          untukPsajBaru = document.getElementById('f_mPsajChk').checked;
+          if (!semesterListBaru.length && !untukPsajBaru) { alert('Pilih minimal satu semester atau PSAJ untuk mapel dengan "Semester Tertentu".'); return; }
         }
 
         var urutanVal = document.getElementById('f_mUrutan').value.trim();
@@ -1369,6 +1392,7 @@
           berlaku_semester: berlakuSemesterBaru,
           agama_spesifik: document.getElementById('f_mAgama').value || null
         };
+        if (existing.untuk_psaj !== undefined || untukPsajBaru) payload.untuk_psaj = untukPsajBaru;   // kolom baru (migrasi_psaj.sql)
 
         var res = await supabaseClient.from('mata_pelajaran').update(payload).eq('id', existing.id);
         if (res.error) { alert('Gagal menyimpan: ' + res.error.message); return; }
@@ -1387,7 +1411,7 @@
         var delSemRes = await supabaseClient.from('mapel_semester').delete().eq('mapel_id', existing.id);
         if (delSemRes.error) { alert('Mapel tersimpan, tapi gagal memperbarui daftar semesternya: ' + delSemRes.error.message); tutup(); renderMapel(); return; }
 
-        if (berlakuSemesterBaru === 'tertentu') {
+        if (berlakuSemesterBaru === 'tertentu' && semesterListBaru.length) {
           var semRowsBaru = semesterListBaru.map(function (n) { return { mapel_id: existing.id, semester_ke: n }; });
           var semRelRes = await supabaseClient.from('mapel_semester').insert(semRowsBaru);
           if (semRelRes.error) { alert('Mapel tersimpan, tapi gagal menyimpan daftar semesternya: ' + semRelRes.error.message); }

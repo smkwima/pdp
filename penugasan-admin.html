@@ -80,6 +80,7 @@
       <a href="#" class="menu-item" data-view="waliKelas"><i data-lucide="user-check" class="menu-icon"></i><span class="menu-item__title">Wali Kelas</span></a>
       <a href="#" class="menu-item" data-view="kokurikuler"><i data-lucide="sparkles" class="menu-icon"></i><span class="menu-item__title">Kokurikuler</span></a>
       <a href="#" class="menu-item" data-view="ekskul"><i data-lucide="medal" class="menu-icon"></i><span class="menu-item__title">Ekstrakurikuler</span></a>
+      <a href="#" class="menu-item" data-view="psaj"><i data-lucide="file-pen-line" class="menu-icon"></i><span class="menu-item__title">Penyusun Soal PSAJ</span></a>
       <a href="#" class="menu-item" data-view="panitiaSpmb"><i data-lucide="user-plus" class="menu-icon"></i><span class="menu-item__title">Panitia SPMB</span></a>
       <div class="sidebar__section-label">Aplikasi Terkait</div>
       <a href="admin.html" class="menu-item"><i data-lucide="file-text" class="menu-icon"></i><span class="menu-item__title">E-Rapor (Kelas, Siswa, Mapel)</span></a>
@@ -2241,6 +2242,74 @@
   // kosong (kelas tanpa wali, ekskul tanpa pembina, guru belum bertugas, dst).
   function urutAlfa(a, b) { return String(a).localeCompare(String(b), 'id', { numeric: true, sensitivity: 'base' }); }
 
+  // ================= PENYUSUN SOAL PSAJ =================
+  // PSAJ (Penilaian Sumatif Akhir Jenjang) berada di luar semester 1-6. Mapelnya diambil dari
+  // data Mata Pelajaran yang ditandai PSAJ (Admin > Mata Pelajaran > Semester: PSAJ).
+  // Satu mapel boleh punya lebih dari satu penyusun soal; berlaku per tahun ajaran aktif.
+  async function renderPsaj() {
+    if (!tahunAktif) { content.innerHTML = pesanBelumAdaTahunAktif('menetapkan penyusun soal PSAJ'); return; }
+
+    var g = await supabaseClient.from('profiles').select('id, nama').eq('role', 'guru').order('nama');
+    var guruList = g.data || [];
+    var mp = await supabaseClient.from('mata_pelajaran').select('id, nama').eq('untuk_psaj', true).order('nama');
+    var kolomAda = !mp.error;
+    var mapelList = mp.data || [];
+
+    content.innerHTML =
+      '<div class="panel-head"><div><div class="panel-head__title">Penyusun Soal PSAJ</div>' +
+      '<div class="panel-head__desc">Tetapkan guru yang menyusun soal PSAJ (Penilaian Sumatif Akhir Jenjang) untuk tiap mata pelajaran. PSAJ berada di luar semester. Pilihan mapel diambil dari data Mata Pelajaran yang ditandai <b>PSAJ</b> pada pilihan Semester. Berlaku untuk Tahun Ajaran ' + escapeHtml(tahunAktif.nama) + '.</div></div></div>' +
+      (!kolomAda
+        ? '<div class="panel-note" style="color:var(--danger);">Kolom PSAJ belum ada di database. Jalankan <b>migrasi_psaj.sql</b> di Supabase PDP.</div>'
+        : (!mapelList.length ? '<div class="panel-note">Belum ada mata pelajaran yang ditandai PSAJ. Buka <a href="admin.html">E-Rapor → Mata Pelajaran</a>, edit mapel, lalu pada pilihan <b>Semester</b> centang <b>PSAJ</b> (atau pilih "Hanya PSAJ").</div>' : '')) +
+      '<form class="add-form" id="formPsaj">' +
+      '<div class="field"><label>Mata Pelajaran (PSAJ)</label><select id="psMapel">' + opsiHtml(mapelList) + '</select></div>' +
+      '<div class="field"><label>Guru Penyusun Soal</label><select id="psGuru">' + opsiHtml(guruList) + '</select></div>' +
+      '<button type="submit" class="btn-small btn-small--primary">Tetapkan</button>' +
+      '</form>' +
+      '<div class="table-wrap"><table class="data-table"><thead><tr><th>Mata Pelajaran</th><th>Penyusun Soal</th><th></th></tr></thead><tbody id="psBody"></tbody></table></div>';
+
+    document.getElementById('formPsaj').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (!mapelList.length || !guruList.length) { alert('Pastikan ada mapel bertanda PSAJ dan akun guru.'); return; }
+      var res = await supabaseClient.from('penyusun_soal_psaj').insert({
+        guru_id: document.getElementById('psGuru').value,
+        mapel_id: document.getElementById('psMapel').value,
+        tahun_ajaran_id: tahunAktif.id
+      });
+      if (res.error) {
+        var m = res.error.message || '';
+        alert(/duplicate|unique/i.test(m)
+          ? 'Guru ini sudah menjadi penyusun soal PSAJ untuk mapel tersebut.'
+          : 'Gagal menetapkan: ' + m + (/penyusun_soal_psaj/.test(m) ? '\n\nPastikan migrasi_psaj.sql sudah dijalankan di Supabase PDP.' : ''));
+        return;
+      }
+      renderPsaj();
+    });
+
+    var res = await supabaseClient.from('penyusun_soal_psaj')
+      .select('id, guru:guru_id(nama), mapel:mapel_id(nama)')
+      .eq('tahun_ajaran_id', tahunAktif.id);
+    var body = document.getElementById('psBody');
+    if (res.error) {
+      body.innerHTML = '<tr><td colspan="3" style="color:var(--danger);">Data belum dapat dimuat: ' + escapeHtml(res.error.message) + ' (jalankan migrasi_psaj.sql di Supabase PDP).</td></tr>';
+      return;
+    }
+    var rows = (res.data || []).filter(function (r) { return r.guru && r.mapel; })
+      .sort(function (a, b) { return a.mapel.nama.localeCompare(b.mapel.nama) || a.guru.nama.localeCompare(b.guru.nama); });
+    body.innerHTML = rows.length ? '' : '<tr><td colspan="3">Belum ada penyusun soal PSAJ ditetapkan di tahun ajaran ini.</td></tr>';
+    rows.forEach(function (r) {
+      var tr = document.createElement('tr');
+      tr.innerHTML = '<td>' + escapeHtml(r.mapel.nama) + '</td><td>' + escapeHtml(r.guru.nama) + '</td>' +
+        '<td style="white-space:nowrap;"><button class="btn-small btn-small--danger" data-hapus>Hapus</button></td>';
+      tr.querySelector('[data-hapus]').addEventListener('click', async function () {
+        if (!confirm('Cabut penugasan ' + r.guru.nama + ' sebagai penyusun soal PSAJ ' + r.mapel.nama + '?')) return;
+        await supabaseClient.from('penyusun_soal_psaj').delete().eq('id', r.id);
+        renderPsaj();
+      });
+      body.appendChild(tr);
+    });
+  }
+
   // ================= PANITIA SPMB =================
   // Guru yang ditugasi di sini otomatis mendapat kartu "Pendaftar SPMB"
   // (jumlah pendaftar) di dashboardnya. Satu guru cukup sekali per tahun ajaran.
@@ -2319,13 +2388,19 @@
       supabaseClient.from('pj_kokurikuler').select('guru_id').eq('tahun_ajaran_id', ta),
       supabaseClient.from('ekstrakurikuler').select('id, nama').order('nama'),
       supabaseClient.from('pembina_ekstrakurikuler').select('guru_id, ekstrakurikuler_id').eq('tahun_ajaran_id', ta),
-      supabaseClient.from('panitia_spmb').select('guru_id').eq('tahun_ajaran_id', ta)
+      supabaseClient.from('panitia_spmb').select('guru_id').eq('tahun_ajaran_id', ta),
+      supabaseClient.from('penyusun_soal_psaj').select('guru_id, mapel_id').eq('tahun_ajaran_id', ta),
+      supabaseClient.from('mata_pelajaran').select('id, nama').eq('untuk_psaj', true).order('nama')
     ]);
     var guru = ambil(res[0], 'guru'), kelas = ambil(res[1], 'kelas'), pen = res[2];
     var wali = ambil(res[3], 'wali kelas'), pj = ambil(res[4], 'PJ kokurikuler');
     var ekskul = ambil(res[5], 'ekskul'), pembina = ambil(res[6], 'pembina ekskul');
     // tabel panitia_spmb belum dibuat -> abaikan diam-diam (jangan tampilkan galat di Ringkasan)
     var panitia = res[7].error ? [] : (res[7].data || []);
+    var psaj = res[8].error ? [] : (res[8].data || []);              // tabel/kolom PSAJ belum ada -> abaikan
+    var mapelPsaj = res[9].error ? [] : (res[9].data || []);
+    var mapelPsajAda = {}; psaj.forEach(function (x) { mapelPsajAda[x.mapel_id] = true; });
+    var psajTanpaPenyusun = mapelPsaj.filter(function (m) { return !mapelPsajAda[m.id]; }).map(function (m) { return m.nama; }).sort(urutAlfa);
 
     var guruBertugas = {}, kelasAdaPen = {}, kelasAdaWali = {}, ekskulAdaPembina = {};
     pen.forEach(function (p) { guruBertugas[p.guru_id] = true; kelasAdaPen[p.kelas_id] = true; });
@@ -2333,6 +2408,7 @@
     pj.forEach(function (p) { guruBertugas[p.guru_id] = true; });
     pembina.forEach(function (p) { guruBertugas[p.guru_id] = true; ekskulAdaPembina[p.ekstrakurikuler_id] = true; });
     panitia.forEach(function (p) { guruBertugas[p.guru_id] = true; });
+    psaj.forEach(function (p) { guruBertugas[p.guru_id] = true; });
 
     var guruTanpaTugas = guru.filter(function (g) { return !guruBertugas[g.id]; }).map(function (g) { return g.nama; }).sort(urutAlfa);
     var kelasTanpaWali = kelas.filter(function (k) { return !kelasAdaWali[k.id]; }).map(function (k) { return k.nama; }).sort(urutAlfa);
@@ -2366,6 +2442,7 @@
         kartuStat('sparkles', 'PJ Kokurikuler', pj.length, 'penugasan PJ') +
         kartuStat('medal', 'Pembina Ekskul', pembina.length, 'dari ' + ekskul.length + ' ekskul') +
         kartuStat('user-plus', 'Panitia SPMB', panitia.length, 'guru ditugaskan') +
+        kartuStat('file-pen-line', 'Penyusun Soal PSAJ', psaj.length, 'dari ' + mapelPsaj.length + ' mapel PSAJ') +
       '</div>' +
       '<div class="panel-head"><div><div class="panel-head__title" style="font-size:15px;">Kelola cepat</div></div></div>' +
       '<div class="gpa-pintas">' +
@@ -2374,6 +2451,7 @@
         pintas('waliKelas', 'user-check', 'Wali Kelas', 'Tetapkan wali tiap kelas') +
         pintas('kokurikuler', 'sparkles', 'Kokurikuler', 'Kegiatan dan penanggung jawabnya') +
         pintas('ekskul', 'medal', 'Ekstrakurikuler', 'Kegiatan, peserta, dan pembina') +
+        pintas('psaj', 'file-pen-line', 'Penyusun Soal PSAJ', 'Guru penyusun soal PSAJ per mata pelajaran') +
         pintas('panitiaSpmb', 'user-plus', 'Panitia SPMB', 'Guru yang memantau jumlah pendaftar SPMB') +
       '</div>' +
       '<div class="panel-head"><div><div class="panel-head__title" style="font-size:15px;">Perlu dilengkapi</div></div></div>' +
@@ -2381,7 +2459,8 @@
         kotak('Kelas belum punya wali', kelasTanpaWali, 'Semua kelas sudah punya wali kelas.', 'Tetapkan di menu Wali Kelas.') +
         kotak('Kelas belum ada penugasan mapel', kelasTanpaPen, 'Semua kelas sudah punya penugasan mapel.', 'Isi di menu Intrakurikuler.') +
         kotak('Ekskul belum punya pembina', ekskulTanpaPembina, 'Semua ekskul sudah punya pembina.', 'Tetapkan di menu Ekstrakurikuler.') +
-        kotak('Guru belum memegang tugas apa pun', guruTanpaTugas, 'Semua guru sudah memegang minimal satu tugas.', 'Belum mengajar, wali kelas, PJ kokurikuler, pembina ekskul, maupun panitia SPMB.') +
+        (mapelPsaj.length ? kotak('Mapel PSAJ belum punya penyusun soal', psajTanpaPenyusun, 'Semua mapel PSAJ sudah punya penyusun soal.', 'Tetapkan di menu Penyusun Soal PSAJ.') : '') +
+        kotak('Guru belum memegang tugas apa pun', guruTanpaTugas, 'Semua guru sudah memegang minimal satu tugas.', 'Belum mengajar, wali kelas, PJ kokurikuler, pembina ekskul, panitia SPMB, maupun penyusun soal PSAJ.') +
       '</div>';
 
     content.querySelectorAll('[data-pintas]').forEach(function (a) {
@@ -2391,7 +2470,7 @@
   }
 
 
-  var views = { ringkasan: renderRingkasan, guru: renderGuru, penugasan: renderPenugasan, waliKelas: renderWaliKelas, kokurikuler: renderKokurikuler, ekskul: renderEkstrakurikuler, panitiaSpmb: renderPanitiaSpmb };
+  var views = { ringkasan: renderRingkasan, guru: renderGuru, penugasan: renderPenugasan, waliKelas: renderWaliKelas, kokurikuler: renderKokurikuler, ekskul: renderEkstrakurikuler, panitiaSpmb: renderPanitiaSpmb, psaj: renderPsaj };
 
   document.querySelectorAll('#menuAdmin .menu-item').forEach(function (item) {
     item.addEventListener('click', function (e) {

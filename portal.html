@@ -185,7 +185,7 @@
 
   .pt-cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; }
   .pt-tt { grid-column: 1 / -1; }
-  .pt-tt__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .pt-tt__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
   .pt-tt__col { background: var(--surface-tint); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; min-width: 0; }
   .pt-tt__t { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: 10px; }
   .pt-tt__t i, .pt-tt__t svg { width: 15px; height: 15px; color: var(--primary); }
@@ -651,6 +651,11 @@
       var r4 = await supabaseClient.from('pj_kokurikuler').select('nama_kegiatan, kelas:kelas_id(id, nama)').eq('guru_id', uid).eq('tahun_ajaran_id', ta.id);
       if (!r4.error) daftarKoku = (r4.data || []).filter(function (r) { return r.nama_kegiatan; });
     } catch (e) { /* abaikan */ }
+    var daftarPsaj = [];   // penyusun soal PSAJ (abaikan bila tabelnya belum ada)
+    try {
+      var r5 = await supabaseClient.from('penyusun_soal_psaj').select('mapel:mapel_id(nama)').eq('guru_id', uid).eq('tahun_ajaran_id', ta.id);
+      if (!r5.error) daftarPsaj = (r5.data || []).filter(function (r) { return r.mapel; }).map(function (r) { return r.mapel.nama; }).sort(function (a, b) { return a.localeCompare(b); });
+    } catch (e) { /* abaikan */ }
     daftarEkskul.sort(function (a, b) { return a.nama.localeCompare(b.nama); });
     daftarKoku.sort(function (a, b) { return a.nama_kegiatan.localeCompare(b.nama_kegiatan); });
 
@@ -698,7 +703,9 @@
       ? '<ul class="pt-list">' + daftarEkskul.map(function (e) { return ttItem(e.nama, (pesertaEkskul[e.id] || 0) + ' peserta'); }).join('') + '</ul>'
       : '<div class="pt-empty">Bukan pembina ekstrakurikuler</div>';
     var panelTugasTambahan = '<div class="pt-panel pt-tt"><h3 class="pt-panel__h"><i data-lucide="briefcase"></i>Tugas Tambahan</h3>' +
-      '<div class="pt-tt__grid">' + ttKolom('user-check', 'Wali Kelas', isiWaliTt) + ttKolom('sprout', 'Kokurikuler', isiKokuTt) + ttKolom('medal', 'Ekstrakurikuler', isiEkskulTt) + '</div></div>';
+      '<div class="pt-tt__grid">' + ttKolom('user-check', 'Wali Kelas', isiWaliTt) + ttKolom('sprout', 'Kokurikuler', isiKokuTt) + ttKolom('medal', 'Ekstrakurikuler', isiEkskulTt) +
+      (daftarPsaj.length ? ttKolom('file-pen-line', 'Penyusun Soal PSAJ', '<ul class="pt-list">' + daftarPsaj.map(function (n) { return ttItem(n, 'PSAJ'); }).join('') + '</ul>') : '') +
+      '</div></div>';
 
     document.getElementById('secInfo').style.display = '';
     document.getElementById('panels').innerHTML =
