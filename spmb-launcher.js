@@ -6,11 +6,11 @@
  *   Akun siswa          -> LANGSUNG masuk Portal Siswa SPMB, tanpa kotak pilihan.
  *   Akun Kepala Sekolah -> LANGSUNG masuk sebagai Kepala Sekolah (hanya lihat), tanpa kotak pilihan.
  *   Guru, Staf, Admin   -> muncul pilihan masuk sebagai:
- *     Guru -> OTOMATIS.
+ *     Guru dan Staf -> OTOMATIS ke Portal Guru.
  *        Guru : lihat pendaftar, input calon siswa, edit/hapus data miliknya sendiri;
  *               bila wali kelas (tahun ajaran aktif) ada tab "Target Siswa Kelas".
  *        KS   : hanya lihat data calon siswa yang sudah terinput.
- *        (Staf/Admin: pilihan otomatis "Wali Kelas" bila punya penugasan wali kelas.)
+ *        (Admin/peran lain: pilihan otomatis "Wali Kelas" bila punya penugasan wali kelas.)
  *     Panitia  -> OTOMATIS bila guru/staf ditugaskan sebagai Panitia SPMB (menu Guru & Penugasan, tabel panitia_spmb);
  *                 selain itu login MANUAL (kata sandi panitia) di tab baru.
  *     Admin    -> login MANUAL (kata sandi admin) di tab baru.
@@ -133,8 +133,8 @@
     pasangGaya();
     var punyaWali = info.wali.length > 0;
     var pertama;
-    if (info.peran === 'guru') {
-      pertama = { k: 'guru', warna: 'teal', ikon: '🧑‍🏫', nama: 'Guru', tag: 'Otomatis', nonaktif: false,
+    if (info.peran === 'guru' || info.peran === 'staf') {   // staf = sama seperti guru non wali kelas
+      pertama = { k: 'guru', warna: 'teal', ikon: '🧑‍🏫', nama: info.peran === 'staf' ? 'Staf' : 'Guru', tag: 'Otomatis', nonaktif: false,
         desc: 'Lihat pendaftar, input calon siswa, edit/hapus data sendiri.' + (punyaWali ? ' Plus pantau target siswa kelas ' + info.wali.join(', ') + '.' : '') };
     } else if (info.peran === 'kepsek') {
       pertama = { k: 'ks', warna: 'teal', ikon: '🏫', nama: 'Kepala Sekolah', tag: 'Otomatis', nonaktif: false,
@@ -157,7 +157,7 @@
     bg.innerHTML =
       '<div class="spmbp" role="dialog" aria-modal="true" aria-label="Masuk SPMB">' +
       '<div class="spmbp__h"><div><h3 class="spmbp__t">Masuk SPMB</h3>' +
-      '<p class="spmbp__s">Pilih masuk sebagai apa. Guru / Kepala Sekolah dan Panitia penugasan masuk otomatis; Admin login manual.</p></div>' +
+      '<p class="spmbp__s">Pilih masuk sebagai apa. Guru / Staf / Kepala Sekolah dan Panitia penugasan masuk otomatis; Admin login manual.</p></div>' +
       '<button type="button" class="spmbp__x" aria-label="Tutup">×</button></div>' +
       '<div class="spmbp__list">' + opsi.map(function (o) {
         return '<button type="button" class="spmbp__opt" data-k="' + o.k + '"' + (o.nonaktif ? ' disabled' : '') + '>' +
