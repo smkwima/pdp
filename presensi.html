@@ -879,7 +879,9 @@ async function jadwal() {
   try { await muatAdmin(true); } catch (e) { return viewGalat("Gagal memuat jadwal: " + e.message); }
   if (tab !== "jadwal") return;
   const P = A.pengaturan, nReg = A.ada_reguler.length, nTes = A.ada_tes.length, pk = A.piket;
-  const nPk = pk ? Object.values(pk.list).reduce((t, l) => t + l.length, 0) : 0;
+  const isiPk = pk ? pk.tanggal || pk.list || {} : {};
+  const nPk = Object.values(isiPk).reduce((t, l) => t + l.length, 0);
+  const rPk = P.piket.dari && P.piket.sampai ? `${tglIdn(P.piket.dari)} s.d. ${tglIdn(P.piket.sampai)}` : "";
   const kepala = (ik, judul, info) => `<div class="task-section__head"><div><div class="task-section__title"><i data-lucide="${ik}"></i> ${judul}</div><div class="task-section__desc">${info}</div></div></div>`;
   const kartu = (id, ik, judul, info, status, ok, adaData) => `<section class="task-section">${kepala(ik, judul, info)}<div class="task-section__body">
     <p class="ps-state ${ok ? "ok" : "warn"}">${status}</p>
@@ -893,8 +895,8 @@ async function jadwal() {
     `<section class="task-section">${kepala("moon", "Acuan 3 · Pasca tes", "Tanpa berkas. Berlaku untuk guru yang punya jadwal mengajar reguler pada hari itu dan untuk staf (termasuk guru bertugas tambahan staf); jam masuk dan pulangnya menggantikan jam reguler.")}<div class="task-section__body">
       <p class="ps-state ${P.pasca.dari && P.pasca.sampai ? "ok" : "mut"}">${P.pasca.dari && P.pasca.sampai ? `Jam ${P.pasca.masuk}–${P.pasca.pulang}, berlaku ${tglIdn(P.pasca.dari)} s.d. ${tglIdn(P.pasca.sampai)}` : "Belum diaktifkan (isi tanggal di Pengaturan)."}</p>
       <div class="ps-actions"><button class="btn-small" id="gop">Atur jam &amp; tanggal <i data-lucide="arrow-right"></i></button></div></div></section>` +
-    kartu(4, "shield-check", "Acuan 4 · Jadwal piket", "File .xlsx: kolom per hari (SENIN … SABTU) berisi nama atau kode mesin, atau baris per hari. Dipakai pada rentang libur semester (diatur di Pengaturan).",
-      pk ? `Terpasang: ${esc(pk.file || "piket")} · ${nPk} peserta di ${Object.keys(pk.list).length} hari` + ((pk.belum || []).length ? ` · ${pk.belum.length} nama belum cocok: ${esc(pk.belum.slice(0, 4).join(", "))}${pk.belum.length > 4 ? "…" : ""}` : "") : "Belum ada jadwal piket (opsional).", pk && !(pk.belum || []).length, !!pk) +
+    kartu(4, "shield-check", "Acuan 4 · Jadwal piket", "1) Isi rentang piket di Pengaturan. 2) Unduh template (tanggalnya mengikuti rentang). 3) Isi kode mesin guru di kolom KODE, lalu unggah.",
+      (rPk ? `Rentang: ${rPk}. ` : "Rentang piket belum diisi di Pengaturan. ") + (pk ? `Terpasang: ${esc(pk.file || "piket")} · ${nPk} tugas pada ${Object.keys(isiPk).length} ${pk.tanggal ? "tanggal" : "hari (format lama)"}` + ((pk.belum || []).length ? ` · ${pk.belum.length} kode belum cocok: ${esc(pk.belum.slice(0, 4).join(", "))}${pk.belum.length > 4 ? "…" : ""}` : "") : "Belum ada jadwal piket (opsional)."), pk && rPk && !(pk.belum || []).length, !!pk) +
     `</div><section class="task-section">${kepala("download", "Unduh template", "Isi template lalu unggah kembali. Jam boleh ditulis 07:00. Pastikan kode mesin pegawai sudah diisi di menu Guru PDP.")}<div class="task-section__body">
       <div class="ps-actions" style="margin-top:0"><button class="btn-small" id="t1"><i data-lucide="file-spreadsheet"></i> Jadwal reguler</button><button class="btn-small" id="t2"><i data-lucide="file-spreadsheet"></i> Jadwal tes</button><button class="btn-small" id="t4"><i data-lucide="file-spreadsheet"></i> Jadwal piket</button></div></div></section>`;
   ikon();
@@ -908,7 +910,7 @@ async function jadwal() {
   $("#gop").onclick = () => goTab("atur");
   $("#t1").onclick = () => unduh("template-jadwal-reguler.xlsx", tplJadwal(["X-A", "X-B"]));
   $("#t2").onclick = () => unduh("template-jadwal-tes.xlsx", tplJadwal(["RUANG 01", "RUANG 02"]));
-  $("#t4").onclick = () => unduh("template-jadwal-piket.xlsx", tplPiket());
+  $("#t4").onclick = () => P.piket.dari && P.piket.sampai ? unduh("template-jadwal-piket.xlsx", tplPiket(P.piket.dari, P.piket.sampai)) : toast("Isi dulu tanggal mulai dan sampai piket di menu Pengaturan.", true);
 }
 
 /* ---------- Data pegawai (e-Rapor, hanya baca) & pengaturan admin ---------- */
@@ -983,53 +985,45 @@ function petakanJadwal(sched) {
   }
   return { rows, miss, n: ada.size };
 }
-// Jadwal piket: (A) kolom per hari (SENIN ... SABTU) berisi nama / kode mesin, atau (B) baris per hari.
-const dayOf = v => {
-  if (v == null) return null;
-  const m = String(v).trim().toLowerCase().match(/^(senin|selasa|rabu|kamis|jum['’`]?at|sabtu|minggu|ahad)(?![a-z])/); if (!m) return null;
-  return { senin: 1, selasa: 2, rabu: 3, kamis: 4, jumat: 5, sabtu: 6, minggu: 7, ahad: 7 }[m[1].replace(/[^a-z]/g, "")];
-};
-const PK_SKIP = /^(no\.?|nama|name|id|kode|keterangan|ket\.?|hari|guru|petugas|piket|jam|peserta|tanggal)$/i;
-function pkCells(v) {
-  if (v == null || v === "") return [];
-  if (typeof v === "number") return Number.isInteger(v) && v > 0 ? [{ k: "id", v: String(v) }] : [];
-  return String(v).split(/\r?\n|;|\s\/\s/).map(x => x.trim().replace(/^\d+[.)]\s+/, "")).filter(x => x && !PK_SKIP.test(x)).map(x => /^\d+$/.test(x) ? { k: "id", v: x } : { k: "nm", v: x });
+// Jadwal piket mengikuti rentang tanggal di Pengaturan: satu baris per tanggal, kolom KODE berisi kode mesin guru.
+const geser = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+function tanggalPiket(dari, sampai) { // Minggu dilewati
+  const out = [];
+  if (dari && sampai) for (let d = dari; d <= sampai && out.length < 186; d = geser(d, 1)) if (new Date(d + "T00:00:00Z").getUTCDay() !== 0) out.push(d);
+  return out;
 }
-function parsePiket(wb) {
+function tglSel(v) { // sel tanggal: serial Excel, dd/mm/yyyy, atau yyyy-mm-dd
+  if (typeof v === "number") return v > 30000 ? geser("1899-12-30", Math.floor(v)) : "";
+  const t = String(v ?? "").trim();
+  let m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  m = t.match(/^\d{4}-\d{2}-\d{2}$/);
+  return m ? t : "";
+}
+function parsePiket(wb, dari, sampai) {
   const sn = wb.SheetNames.find(n => /piket/i.test(n)) || wb.SheetNames[0];
-  const a = barisXls(wb.Sheets[sn]), list = {};
-  const add = (d, es) => { if (!es.length) return; const l = (list[d] = list[d] || []); es.forEach(e => { if (!l.some(x => x.k === e.k && x.v === e.v)) l.push(e); }); };
-  const hi = a.findIndex(r => r && r.filter(c => dayOf(c) != null).length >= 2);
-  if (hi >= 0) {
-    const cols = []; a[hi].forEach((c, j) => { const d = dayOf(c); if (d != null) cols.push([j, d]); });
-    for (let i = hi + 1; i < a.length; i++) { const r = a[i]; if (!r) continue; cols.forEach(([j, d]) => add(d, pkCells(r[j]))); }
-  } else {
-    let cur = null;
-    for (const r of a) {
-      if (!r) continue;
-      const j = r.findIndex(c => dayOf(c) != null);
-      if (j >= 0) { cur = dayOf(r[j]); add(cur, r.slice(j + 1).flatMap(pkCells)); }
-      else if (cur != null) add(cur, r.flatMap(c => typeof c === "string" ? pkCells(c) : []));
-    }
+  const a = barisXls(wb.Sheets[sn]);
+  const hi = a.findIndex(r => r && String(r[0] ?? "").trim().toUpperCase() === "TANGGAL");
+  if (hi < 0) throw new Error("Kolom TANGGAL tidak ditemukan. Unduh ulang template jadwal piket.");
+  const kol = []; a[hi].forEach((c, j) => { if (/^kode/i.test(String(c ?? "").trim())) kol.push(j); });
+  const awal = kol.length ? kol[0] : 2, list = {}; let luar = 0;
+  for (const r of a.slice(hi + 1)) {
+    if (!r) continue;
+    const t = tglSel(r[0]); if (!t) continue;
+    const kode = r.slice(awal).flatMap(v => String(v ?? "").split(/[,;\/\s]+/)).filter(Boolean);
+    if (!kode.length) continue;
+    if (t < dari || t > sampai) { luar++; continue; }
+    list[t] = [...(list[t] || []), ...kode];
   }
-  if (!Object.keys(list).length) throw new Error("Format jadwal piket tidak dikenali. Gunakan kolom per hari (SENIN sampai SABTU) atau baris per hari berisi nama peserta.");
-  return list;
+  return { list, luar };
 }
-const nrm = t => String(t).toLowerCase().replace(/,.*$/, "").replace(/[^a-z0-9 ]/g, " ").replace(/\b(drs|dra|dr|hj|h|ir)\b/g, " ").replace(/\s+/g, " ").trim();
 function petakanPiket(list) {
-  const byN = PROF.map(p => [nrm(p.nama || ""), p.id]).filter(x => x[0]);
   const byK = Object.fromEntries(PROF.filter(p => kodeNorm(p.kode_mesin)).map(p => [kodeNorm(p.kode_mesin), p.id]));
-  const find = v => {
-    const n = nrm(v); if (!n) return null;
-    let m = byN.filter(x => x[0] === n);
-    if (!m.length && n.length >= 4) m = byN.filter(x => x[0].includes(n) || n.includes(x[0]));
-    const u = [...new Set(m.map(x => x[1]))]; return u.length === 1 ? u[0] : null;
-  };
   const out = {}, belum = new Set();
-  for (const d in list) {
+  for (const t in list) {
     const set = new Set();
-    list[d].forEach(e => { const id = e.k === "id" ? byK[kodeNorm(e.v)] : find(e.v); id ? set.add(id) : belum.add(e.v); });
-    if (set.size) out[d] = [...set];
+    list[t].forEach(k => { const id = /^\d+$/.test(k) ? byK[kodeNorm(k)] : null; id ? set.add(id) : belum.add(k); });
+    if (set.size) out[t] = [...set];
   }
   return { out, belum: [...belum] };
 }
@@ -1045,9 +1039,8 @@ function tplJadwal(kolom) {
   return [["JADWAL", [row("SENIN", "07:00", "07:45", 1, 1, 2), row("SENIN", "07:45", "08:30", 2, 1, ""), row("SENIN", "08:30", "09:15", 3, "", 2),
     row("SELASA", "07:00", "07:45", 1, 2, 1), row("SELASA", "07:45", "08:30", 2, 2, ""), row("SABTU", "07:00", "07:45", 1, 1, 2)]]];
 }
-function tplPiket() {
-  const n = ["SENIN", "SELASA", "RABU", "KAMIS", "JUMAT", "SABTU"], ct = [["Contoh Guru Satu", "Contoh Guru Dua"], ["Contoh Guru Tiga"], ["Contoh Guru Satu"], ["Contoh Guru Dua", "Contoh Guru Tiga"], ["Contoh Guru Tiga"], ["Contoh Guru Satu"]];
-  return [["PIKET", [0, 1].map(i => Object.fromEntries(n.map((h, j) => [h, ct[j][i] || ""])))]];
+function tplPiket(dari, sampai) {
+  return [["PIKET", tanggalPiket(dari, sampai).map(d => ({ TANGGAL: tglIdn(d), HARI: hariNama(d).toUpperCase(), ...Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8].map(i => ["KODE " + i, ""])) }))]];
 }
 async function unggahJadwal(jenis, file) {
   if (!file) return toast("Pilih file Excel dulu.", true);
@@ -1065,16 +1058,20 @@ async function unggahJadwal(jenis, file) {
   } catch (e) { toast(e.message, true); }
 }
 async function unggahPiket(file) {
+  const { dari, sampai } = A.pengaturan.piket;
+  if (!dari || !sampai) return toast("Isi dulu tanggal mulai dan sampai piket di menu Pengaturan.", true);
   if (!file) return toast("Pilih file Excel dulu.", true);
   if (!adaXlsx()) return;
   try {
     await muatProf();
-    const { out, belum } = petakanPiket(parsePiket(await bacaXlsx(file)));
-    const n = Object.values(out).reduce((t, l) => t + l.length, 0);
-    if (!n) return toast("Tidak ada nama/kode mesin piket yang cocok dengan data pegawai e-Rapor." + (belum.length ? " Contoh: " + belum.slice(0, 5).join(", ") : ""), true);
-    if (!confirm(`Ganti SELURUH jadwal piket dengan file ini?\n\n${n} peserta di ${Object.keys(out).length} hari.` + (belum.length ? `\n${belum.length} nama belum cocok (dilewati): ${belum.slice(0, 6).join(", ")}${belum.length > 6 ? "…" : ""}` : ""))) return;
-    await api("piket_simpan", { list: out, belum, file: file.name });
-    toast(`Jadwal piket tersimpan (${n} peserta).` + (belum.length ? ` ${belum.length} nama belum cocok.` : ""));
+    const { list, luar } = parsePiket(await bacaXlsx(file), dari, sampai);
+    const { out, belum } = petakanPiket(list);
+    const n = Object.values(out).reduce((t, l) => t + l.length, 0), hr = Object.keys(out).length;
+    if (!n) return toast("Tidak ada kode mesin yang cocok pada rentang piket." + (belum.length ? " Contoh: " + belum.slice(0, 5).join(", ") : "") + (luar ? ` ${luar} baris di luar rentang.` : ""), true);
+    const kosong = tanggalPiket(dari, sampai).filter(d => !out[d]).length;
+    if (!confirm(`Ganti SELURUH jadwal piket dengan file ini?\n\n${tglIdn(dari)} s.d. ${tglIdn(sampai)}: ${hr} tanggal terisi, ${n} tugas piket.` + (kosong ? `\n${kosong} tanggal masih kosong.` : "") + (luar ? `\n${luar} baris di luar rentang (dilewati).` : "") + (belum.length ? `\n${belum.length} kode tidak cocok (dilewati): ${belum.slice(0, 6).join(", ")}${belum.length > 6 ? "…" : ""}` : ""))) return;
+    await api("piket_simpan", { tanggal: out, belum, file: file.name });
+    toast(`Jadwal piket tersimpan (${hr} tanggal).` + (belum.length ? ` ${belum.length} kode tidak cocok.` : ""));
     A = null; jadwal();
   } catch (e) { toast(e.message, true); }
 }
@@ -1134,7 +1131,7 @@ async function atur() {
     <p class="ps-hint">Pada rentang ini guru memakai jadwal tes (guru yang tidak ada di jadwal tes dianggap tidak punya jadwal). Staf tetap memakai jam staf.</p>
     <div class="form-section-title">Acuan 3 · Pasca tes</div>${jam2("a3i", "Jam masuk", P.pasca.masuk, "a3o", "Jam pulang", P.pasca.pulang)}<div style="margin-top:12px">${tgl2("a3f", "Berlaku mulai", P.pasca.dari, "a3t", "Sampai", P.pasca.sampai)}</div>
     <div class="form-section-title">Acuan 4 · Piket</div>${tgl2("a4f", "Berlaku mulai", P.piket.dari, "a4t", "Sampai", P.piket.sampai)}${jam2("a4i", "Jam mulai piket", P.piket.masuk, "a4o", "Jam akhir piket", P.piket.pulang)}
-    <p class="ps-hint">Untuk rentang libur semester: hanya peserta di jadwal piket yang terjadwal (sesuai hari piketnya); selain itu tanpa jadwal.</p></div></section>
+    <p class="ps-hint">Untuk rentang libur semester: hanya peserta di jadwal piket yang terjadwal (sesuai tanggal di Excel piket); selain itu tanpa jadwal.</p></div></section>
   </div>
   <section class="task-section" style="border-color:var(--danger-border)">${kepala("trash-2", "Reset data presensi", "Menghapus permanen data presensi yang tersimpan dan/atau foto di storage. Tidak bisa dibatalkan.")}<div class="task-section__body">
     <label class="ps-check"><input type="checkbox" id="rsData" checked><span><b>Data presensi</b> — semua catatan datang/pulang dan semua Tugas Luar semua pegawai</span></label>
@@ -1242,6 +1239,8 @@ async function cek() {
   if (A.piket) {
     const okp = rg(P.piket.dari, P.piket.sampai) && P.piket.masuk && P.piket.pulang && P.piket.pulang > P.piket.masuk;
     add(okp ? "ok" : "warn", okp ? `Piket berlaku ${rg(P.piket.dari, P.piket.sampai)}, jam ${P.piket.masuk}–${P.piket.pulang}.` : "Jadwal piket sudah diunggah, tetapi tanggal atau jam piket belum benar (Pengaturan).");
+    const kosong = A.piket.tanggal ? tanggalPiket(P.piket.dari, P.piket.sampai).filter(d => !A.piket.tanggal[d]) : [];
+    if (kosong.length) add("warn", `${kosong.length} tanggal dalam rentang piket belum ada petugasnya (mulai ${tglIdn(kosong[0])}). Jika rentang baru diubah, unduh template lagi lalu unggah.`);
     if ((A.piket.belum || []).length) add("warn", `${A.piket.belum.length} nama piket belum cocok dengan data pegawai: ${esc(A.piket.belum.slice(0, 6).join(", "))}.`);
   } else if (P.piket.dari && P.piket.sampai) add("warn", "Tanggal piket sudah diisi, tetapi jadwal piket belum diunggah. Tanggal itu belum diperlakukan sebagai piket.");
   if (A.staf.length) add("ok", `${A.staf.length} guru bertugas tambahan staf memakai jam staf per hari.`);
