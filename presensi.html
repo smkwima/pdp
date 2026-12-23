@@ -773,7 +773,7 @@ async function rekapbln(bAwal, cAwal) {
   const PRED = { "Sangat Baik": "ok", "Baik": "info", "Cukup": "warn", "Kurang": "bad" }, URUT_P = { "Sangat Baik": 0, "Baik": 1, "Cukup": 2, "Kurang": 3 };
   const KOL = [["hadir", "Hadir"], ["telat", "Jumlah Hari Telat"], ["menit_telat", "Waktu Telat (menit)"], ["pulang_awal", "Jumlah Pulang Lebih Awal"], ["menit_pulang_awal", "Waktu Pulang Lebih Awal (menit)"], ["ijin", "Ijin"], ["sakit", "Sakit"], ["tl", "Tugas Luar (TL)"], ["tanpa_ket", "Tanpa Keterangan"]];
   const chipPred = p => p === "–" ? `<span class="ps-st ps-st--mut">Belum ada jadwal</span>` : `<span class="ps-kode ps-kode--${PRED[p] || "info"}">${esc(p)}</span>`;
-  const sel = (v, bad) => v > 0 ? `<b${bad ? ' style="color:var(--danger)"' : ""}>${v}</b>` : `<span class="mut">0</span>`;
+  const sel = (v, bad) => v === undefined ? `<span class="mut">?</span>` : v > 0 ? `<b${bad ? ' style="color:var(--danger)"' : ""}>${v}</b>` : `<span class="mut">0</span>`;
   const gambar = () => {
     const out = $("#hasilRb"); if (!out || tab !== "rekapbln") return;
     const q = cari.trim().toLowerCase();
@@ -800,6 +800,8 @@ async function rekapbln(bAwal, cAwal) {
       const j = await api("rekap_bulanan", { bulan: b, pegawai: prof.data.map(p => ({ id: p.id, role: p.role, kode_mesin: p.kode_mesin })) });
       if (my !== tok || tab !== "rekapbln") return;
       bulan = b; ijinOk = j.ijin_ok;
+      // Server versi lama tidak mengirim "hadir": beri tahu, jangan tampilkan 0 diam-diam.
+      if (Object.values(j.hasil).some(h => h.hadir === undefined)) toast("Kolom Hadir belum terisi: deploy ulang presensi-api (presensi-backend/presensi-api.ts).", true);
       data = prof.data.map(p => ({ id: p.id, role: p.role, kode_mesin: p.kode_mesin, nama: p.nama || "—", tl: 0, ...(j.hasil[p.id] || { hadir: 0, telat: 0, menit_telat: 0, pulang_awal: 0, menit_pulang_awal: 0, ijin: 0, sakit: 0, tanpa_ket: 0, predikat: "–" }) }));
     } catch (e) { if (my === tok && tab === "rekapbln") out.innerHTML = notice("bad", "triangle-alert", "Terjadi kendala", esc(/action tidak dikenal/i.test(e.message) ? "Fungsi presensi-api di server belum diperbarui. Deploy ulang presensi-api.ts (folder presensi-backend)." : e.message)); return toast("Gagal memuat rekap bulanan: " + e.message, true); }
     gambar();
