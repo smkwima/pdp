@@ -135,7 +135,7 @@ type Peng = {
 type Jd = { pegawai_id: string; jenis: string; hari: number; jam_masuk: string; jam_pulang: string; jp: number; kelas: string | null };
 type Ctx = {
   peng: Peng; libur: string[]; fm: { d: string; ket: string }[]; staf: string[];
-  piket: { list: Record<string, string[]>; file?: string; belum?: string[] } | null;
+  piket: { tanggal?: Record<string, string[]>; list?: Record<string, string[]>; file?: string; belum?: string[] } | null; // list = format lama (per hari)
   fileReg?: string; fileTes?: string; adaTes: boolean;
 };
 type Ef = { tipe: "libur" | "fm" | "kerja" | "tanpa"; ket?: string; masuk?: string; pulang?: string; sumber?: string; mode: string };
@@ -174,7 +174,7 @@ async function muatCtx(): Promise<Ctx> {
     libur: Array.isArray(m.libur) ? m.libur.filter(tglOk) : [],
     fm: Array.isArray(m.fm) ? m.fm.filter((x: { d: string }) => tglOk(x?.d)).map((x: { d: string; ket?: string }) => ({ d: x.d, ket: String(x.ket ?? "") })) : [],
     staf: Array.isArray(m.staf) ? m.staf.map(String) : [],
-    piket: m.piket?.list ? m.piket : null,
+    piket: m.piket?.tanggal || m.piket?.list ? m.piket : null,
     fileReg: m.file_reguler?.file, fileTes: m.file_tes?.file,
     adaTes: (tes as unknown[]).length > 0,
   };
@@ -219,7 +219,7 @@ function efektif(c: Ctx, id: string, role: string, rows: Jd[], tanggal: string, 
   const dari = (r: Jd | undefined, sumber: string) => (r ? { masuk: r.jam_masuk.slice(0, 5), pulang: r.jam_pulang.slice(0, 5), sumber } : null);
   let ex: { masuk: string; pulang: string; sumber: string } | null = null;
   if (md === "piket") {
-    if ((c.piket?.list?.[String(hari)] ?? []).includes(id)) ex = { masuk: c.peng.piket.masuk, pulang: c.peng.piket.pulang, sumber: "Piket" };
+    if (((c.piket?.tanggal ? c.piket.tanggal[tanggal] : c.piket?.list?.[String(hari)]) ?? []).includes(id)) ex = { masuk: c.peng.piket.masuk, pulang: c.peng.piket.pulang, sumber: "Piket" };
   } else if (md === "tes") {
     const h = tes.find((r) => r.hari === hari);
     const guru = tes.length > 0 || reg.length > 0 || role === "guru";
@@ -746,18 +746,19 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
 
-      case "piket_simpan": { // admin: daftar peserta piket per hari (id akun e-Rapor)
+      case "piket_simpan": { // admin: peserta piket per TANGGAL (id akun e-Rapor), dalam rentang piket di Pengaturan
         butuhAdmin(me);
-        const list: Record<string, string[]> = {};
-        for (const h of ["1", "2", "3", "4", "5", "6", "7"]) {
-          const arr = body.list?.[h];
-          if (!Array.isArray(arr)) continue;
-          const ids = [...new Set(arr.map(String).filter((x: string) => UUID.test(x)).map((x: string) => x.toLowerCase()))];
-          if (ids.length) list[h] = ids;
+        const { dari, sampai } = (await muatCtx()).peng.piket;
+        if (!dari || !sampai) throw new Tolak("Isi dulu tanggal mulai dan sampai piket di Pengaturan");
+        const tanggal: Record<string, string[]> = {};
+        for (const [t, arr] of Object.entries(body.tanggal ?? {}).slice(0, 200)) {
+          if (!tglOk(t) || t < dari || t > sampai || !Array.isArray(arr)) continue;
+          const ids = [...new Set(arr.map(String).filter((x) => UUID.test(x)).map((x) => x.toLowerCase()))];
+          if (ids.length) tanggal[t] = ids;
         }
-        if (!Object.keys(list).length) throw new Tolak("Tidak ada peserta piket yang cocok dengan data pegawai");
+        if (!Object.keys(tanggal).length) throw new Tolak("Tidak ada petugas piket yang cocok pada rentang piket");
         const belum = (Array.isArray(body.belum) ? body.belum : []).slice(0, 100).map((x: unknown) => String(x).slice(0, 80));
-        await simpanCfg("piket", { list, file: String(body.file ?? "").slice(0, 200), belum });
+        await simpanCfg("piket", { tanggal, file: String(body.file ?? "").slice(0, 200), belum });
         return json({ ok: true });
       }
 
