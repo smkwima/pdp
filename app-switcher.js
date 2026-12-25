@@ -199,6 +199,11 @@
         return info ? Object.assign({}, it, { kunciPesan: info.keterangan || 'Aplikasi ini sedang dikunci.' }) : it;
       });
     }
+    var extra = [];
+    try {
+      extra = (await window.menuTugas()).map(function (t) { return { href: t.href, judul: t.judul, ikon: 'briefcase', warna: 'biru', desc: t.desc }; });
+    } catch (e) { /* abaikan */ }
+    APP_ADMIN = APP_ADMIN.concat(extra); APP_GURU = APP_GURU.concat(extra); APP_STAF = APP_STAF.concat(extra);
     if (role === 'admin') bangun(saring(APP_ADMIN));
     else if (role === 'guru') bangun(saring(APP_GURU));
     else if (role === 'staf') bangun(saring(APP_STAF));

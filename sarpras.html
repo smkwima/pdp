@@ -1,0 +1,66 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sarpras — SMK Widya Mandala Tambak</title><link rel="stylesheet" href="style.css?v=23">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-client.js?v=3"></script><script src="akses-guard.js?v=13"></script>
+<style>body{margin:0;padding:16px;background:#f1f5f9;color:#0f172a;font-family:'Plus Jakarta Sans',system-ui,sans-serif}main{max-width:1100px;margin:auto}
+section{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin-bottom:14px;overflow-x:auto}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;align-items:end}label{font-size:13px}
+input,select,button{padding:8px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;background:#fff;color:inherit}label input,label select{width:100%;box-sizing:border-box}
+button{cursor:pointer}button[type=submit],button.aktif{background:#1d4ed8;color:#fff}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:7px;border-bottom:1px solid #e2e8f0;text-align:left;white-space:nowrap}</style></head>
+<body><main><p><a href="portal.html">← Menu Utama</a></p><h2>Sarana Prasarana</h2><nav id="tab"></nav>
+<section id="input" hidden><form id="f"></form><p id="pesan" role="status"></p></section>
+<section><input id="cari" placeholder="Cari data"> <button id="csv">Unduh CSV</button><table><thead id="kepala"></thead><tbody id="isi"></tbody></table></section></main>
+<script>
+(async function(){
+const db=supabaseClient,$=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const gagal=r=>{if(r.error)alert('Gagal: '+r.error.message);return !!r.error};
+const u=(await db.auth.getUser()).data.user;if(!u){location.href='index.html';return}
+if(!(await db.rpc('boleh_sarpras')).data){document.querySelector('main').innerHTML='<p>Anda tidak punya akses. <a href="portal.html">Kembali</a></p>';return}
+const kelola=(await db.rpc('kelola_sarpras')).data;
+// Format kolom: kunci|Label|tipe  (#=angka, d=tanggal, *=wajib, >jenis=pilih dari data lain, a,b=pilihan)
+const milik='Milik,Sewa,Pinjam,Bukan Milik';
+const rusak=['pondasi|Rusak pondasi (%)|#','struktur|Rusak sloof, kolom, balok (%)|#','plester|Rusak plester struktur (%)|#','kuda|Rusak kuda-kuda atap (%)|#','kaso|Rusak kaso atap (%)|#','seng|Rusak reng atap (%)|#','tutup|Rusak penutup atap (%)|#','ket_rusak|Keterangan kerusakan'];
+const hapus=['alasan_hapus|Alasan hapus buku|Bencana,Dibongkar,Dipindahtangankan,Disita,Koreksi data','tgl_hapus|Tanggal hapus buku|d'];
+const J={
+ tanah:['Tanah',['nama|Nama tanah|*','sertifikat|Nomor sertifikat|*','panjang|Panjang (m)|#','lebar|Lebar (m)|#','luas|Luas (m²)|#*','tersedia|Luas lahan tersedia (m²)|#*','kepemilikan|Kepemilikan|'+milik+'*','njop|NJOP (Rp)|#',...hapus]],
+ bangunan:['Bangunan',['nama|Nama bangunan|*','tanah|Tanah|>tanah*','jenis|Jenis prasarana','panjang|Panjang (m)|#','lebar|Lebar (m)|#','lantai|Jumlah lantai|#*','tahun|Tahun dibangun|#','kepemilikan|Kepemilikan|'+milik,...rusak,...hapus]],
+ ruang:['Ruang',['nama|Nama ruang|*','bangunan|Bangunan|>bangunan*','jenis|Jenis ruang|Ruang Kelas,Ruang Kepala Sekolah,Ruang Guru,Laboratorium,Perpustakaan,Ruang Praktik/Bengkel,Ruang Penunjang*','kode|Kode ruang','lantai|Lantai ke|#*','panjang|Panjang (m)|#','lebar|Lebar (m)|#','kapasitas|Kapasitas|#',...rusak,...hapus]],
+ alat:['Alat',['nama|Nama alat|*','ruang|Ruang (kosongkan bila di luar ruangan)|>ruang','jenis|Jenis sarana','spesifikasi|Spesifikasi','kepemilikan|Kepemilikan|'+milik,'jumlah|Jumlah|#*','laik|Jumlah laik|#','bantuan|Sumber dana / blockgrant',...hapus]],
+ angkutan:['Angkutan',['jenis|Jenis sarana|*','nama|Nama angkutan|*','spesifikasi|Spesifikasi','merk|Merk','nopol|Nomor polisi','bpkb|Nomor BPKB','kepemilikan|Kepemilikan|'+milik,'bantuan|Sumber dana / blockgrant',...hapus]],
+ buku:['Buku',['nama|Nama buku|*','ruang|Ruang|>ruang','pustaka|Buku pustaka','mapel|Mata pelajaran','tingkat|Tingkat|10,11,12','jumlah|Jumlah|#*','laik|Jumlah laik|#',...hapus]]};
+let data=[],t='tanah',kol=[];
+const f=$('f');
+const nama=(j,id)=>data.find(x=>x.jenis===j&&x.id==id)?.data.nama??'';
+const teks=(k,v)=>k.tipe[0]==='>'?nama(k.tipe.slice(1),v):v??'';
+const baris=()=>data.filter(x=>x.jenis===t&&JSON.stringify(x.data).concat(kol.map(k=>teks(k,x.data[k.k])).join(' ')).toLowerCase().includes($('cari').value.toLowerCase()));
+function tabel(){
+ $('kepala').innerHTML='<tr>'+kol.map(k=>`<th>${k.label}</th>`).join('')+'<th></th></tr>';
+ $('isi').innerHTML=baris().map(x=>'<tr>'+kol.map(k=>`<td>${esc(teks(k,x.data[k.k]))}</td>`).join('')+`<td>${kelola?`<button data-u="${x.id}">Ubah</button> <button data-h="${x.id}">Hapus</button>`:''}</td></tr>`).join('')||'<tr><td>Belum ada data.</td></tr>';
+}
+function buka(){
+ kol=J[t][1].map(s=>{const [k,label,tipe='']=s.split('|');return {k,label,wajib:tipe.endsWith('*'),tipe:tipe.replace('*','')}});
+ $('tab').innerHTML=Object.keys(J).map(j=>`<button data-t="${j}" class="${j===t?'aktif':''}">${J[j][0]}</button> `).join('');
+ f.innerHTML='<input type="hidden" name="id">'+kol.map(k=>{const r=k.wajib?'required':'';let el;
+  if(k.tipe[0]==='>')el=`<select name="${k.k}" ${r}><option value="">Pilih</option>${data.filter(x=>x.jenis===k.tipe.slice(1)).map(x=>`<option value="${x.id}">${esc(x.data.nama)}</option>`).join('')}</select>`;
+  else if(k.tipe.includes(','))el=`<select name="${k.k}" ${r}><option value="">Pilih</option>${k.tipe.split(',').map(o=>`<option>${o}</option>`).join('')}</select>`;
+  else el=`<input name="${k.k}" type="${{'#':'number',d:'date'}[k.tipe]||'text'}" ${k.tipe==='#'?'min="0" step="any"':''} ${r}>`;
+  return `<label>${k.label}${k.wajib?' *':''}<br>${el}</label>`}).join('')+'<button type="submit">Simpan</button><button type="reset">Batal</button>';
+ $('input').hidden=!kelola;$('pesan').textContent='';tabel();
+}
+async function muat(){const r=await db.from('sarpras_dapodik').select('*').order('id');if(!gagal(r)){data=r.data;buka()}}
+$('tab').onclick=e=>{if(e.target.dataset.t){t=e.target.dataset.t;buka()}};
+$('cari').oninput=tabel;
+f.onreset=()=>{f.elements.id.value=''};
+f.onsubmit=async e=>{e.preventDefault();const o=Object.fromEntries(new FormData(f)),id=o.id;delete o.id;
+ const row={jenis:t,data:o,diubah_pada:new Date().toISOString()};
+ if(!gagal(await(id?db.from('sarpras_dapodik').update(row).eq('id',id):db.from('sarpras_dapodik').insert(row)))){await muat();$('pesan').textContent='Tersimpan'}};
+$('isi').onclick=async e=>{const b=e.target,d=b.dataset;
+ if(d.u){const x=data.find(v=>v.id==d.u);f.elements.id.value=x.id;kol.forEach(k=>f.elements[k.k].value=x.data[k.k]??'');f.scrollIntoView()}
+ if(d.h){if(data.some(x=>kol&&x.data[t]==d.h)){alert('Masih dipakai data lain.');return}
+  if(b.textContent!=='Yakin hapus?'){b.textContent='Yakin hapus?';return}if(!gagal(await db.from('sarpras_dapodik').delete().eq('id',d.h)))muat()}};
+$('csv').onclick=()=>{const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+ const isi=[kol.map(k=>q(k.label)),...baris().map(x=>kol.map(k=>q(teks(k,x.data[k.k]))))].map(r=>r.join(';')).join('\r\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+isi],{type:'text/csv'}));a.download='sarpras-'+t+'.csv';a.click()};
+muat();
+})();
+</script></body></html>

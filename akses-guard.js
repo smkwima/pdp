@@ -39,6 +39,7 @@
     'disiplin.html': 'disiplin',
     'pengaturan-admin.html': 'set',
     'log-admin.html': 'log',
+    'sarpras.html': 'sarpras', 'tugas.html': 'tugas', 'waka.html': 'waka',
     'penyusun-soal.html': 'soalbantu'
   };
   // Halaman tanpa kode aplikasi, tetapi tetap ikut mode pemeliharaan & pengumuman.
@@ -477,4 +478,35 @@
 
   window.AksesAplikasi = { muat: muat, kodeDariHref: kodeDariHref, saring: saring };
   jaga();
+})();
+
+/* TUGAS TAMBAHAN: daftar tugas & menu (guru/admin/kepsek satu pintu, staf langsung) */
+(function () {
+  window.TUGAS = {
+    waka_kurikulum: { judul: 'Waka Kurikulum', href: 'waka.html?t=waka_kurikulum', desc: 'Program dan agenda akademik' },
+    waka_kesiswaan: { judul: 'Waka Kesiswaan', href: 'waka.html?t=waka_kesiswaan', desc: 'Kegiatan, prestasi, dan pelanggaran siswa' },
+    waka_sarpras: { judul: 'Waka Sarpras', href: 'sarpras.html', desc: 'Inventaris sarana dan prasarana' },
+    waka_humas: { judul: 'Waka Humas', href: 'waka.html?t=waka_humas', desc: 'Mitra DUDI dan MoU' }
+  };
+  var cache = null;
+  window.tugasSaya = function () {
+    return cache || (cache = (async function () {
+      var kosong = { peran: null, kode: [] };
+      try {
+        var u = (await supabaseClient.auth.getUser()).data.user;
+        if (!u) return kosong;
+        var p = await supabaseClient.from('profiles').select('role').eq('id', u.id).maybeSingle();
+        var peran = p.data ? String(p.data.role) : null;
+        if (peran === 'admin' || peran === 'kepsek') return { peran: peran, kode: Object.keys(window.TUGAS) };
+        if (peran !== 'guru' && peran !== 'staf') return kosong;
+        var t = await supabaseClient.from('tugas_tambahan').select('kode').eq('user_id', u.id);
+        return { peran: peran, kode: (t.data || []).map(function (x) { return x.kode; }).filter(function (k) { return window.TUGAS[k]; }) };
+      } catch (e) { return kosong; }
+    })());
+  };
+  window.menuTugas = async function () {
+    var s = await window.tugasSaya();
+    if (s.peran === 'staf') return s.kode.map(function (k) { return window.TUGAS[k]; });
+    return s.kode.length ? [{ judul: 'Tugas Tambahan', href: 'tugas.html', desc: 'Aplikasi sesuai tugas tambahan' }] : [];
+  };
 })();

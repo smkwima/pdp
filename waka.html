@@ -1,0 +1,43 @@
+<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tugas Tambahan — SMK Widya Mandala Tambak</title><link rel="stylesheet" href="style.css?v=23">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-client.js?v=3"></script><script src="akses-guard.js?v=13"></script>
+<style>
+body{margin:0;padding:16px;background:#f1f5f9;color:#0f172a;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+main{max-width:980px;margin:auto}section{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin-bottom:14px;overflow-x:auto}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+input,select,button{padding:9px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;background:#fff;color:inherit}
+button{cursor:pointer}button[type=submit]{background:#1d4ed8;color:#fff;border:0}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left}
+</style></head><body><main>
+</head><body><main><p><a href="portal.html">← Menu Utama</a></p><h2 id="judul"></h2><p id="tautan"></p>
+<section id="input" hidden><form id="f"></form><p id="pesan" role="status"></p></section>
+<section><table><thead id="kepala"></thead><tbody id="isi"></tbody></table></section></main><script>
+(async function(){
+const db=supabaseClient,$=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const gagal=r=>{if(r.error)alert('Gagal: '+r.error.message);return !!r.error};
+const KOLOM={
+  waka_kurikulum:['Tanggal:date','Program / kegiatan akademik','Penanggung jawab','Status','Keterangan'],
+  waka_kesiswaan:['Tanggal:date','Kegiatan / prestasi','Siswa / kelas','Tingkat / hasil','Keterangan'],
+  waka_humas:['Nama mitra / DUDI','Bidang kerja sama','Nomor MoU','Berlaku sampai:date','Kontak']};
+const t=new URLSearchParams(location.search).get('t'),{peran,kode}=await window.tugasSaya();
+if(!KOLOM[t]||!kode.includes(t)){document.querySelector('main').innerHTML='<p>Anda tidak punya akses. <a href="portal.html">Kembali</a></p>';return}
+const kol=KOLOM[t].map(s=>s.split(':')),kelola=peran!=='kepsek',f=$('f');
+$('judul').textContent=window.TUGAS[t].judul;
+if(t==='waka_kesiswaan')$('tautan').innerHTML='<a href="pelanggaran.html">Buka Catatan Pelanggaran</a>';
+f.innerHTML='<input type="hidden" name="id">'+kol.map(([n,j],i)=>`<label>${n}<br><input name="k${i}" type="${j||'text'}" ${i<2?'required':''}></label>`).join('')+'<button type="submit">Simpan</button><button type="reset">Batal</button>';
+$('input').hidden=!kelola;
+$('kepala').innerHTML='<tr>'+kol.map(k=>`<th>${k[0]}</th>`).join('')+'<th></th></tr>';
+let data=[];
+async function muat(){const r=await db.from('waka_data').select('*').eq('tugas',t).order('id',{ascending:false});if(gagal(r))return;data=r.data;
+  $('isi').innerHTML=data.map(x=>'<tr>'+kol.map((k,i)=>`<td>${esc(x.data['k'+i])}</td>`).join('')+`<td>${kelola?`<button data-u="${x.id}">Ubah</button> <button data-h="${x.id}">Hapus</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6">Belum ada data.</td></tr>'}
+f.onreset=()=>{f.elements.id.value=''};
+f.onsubmit=async e=>{e.preventDefault();const o=Object.fromEntries(new FormData(f)),id=o.id;delete o.id;
+  const row={tugas:t,data:o,diubah_pada:new Date().toISOString()};
+  if(!gagal(await(id?db.from('waka_data').update(row).eq('id',id):db.from('waka_data').insert(row)))){f.reset();$('pesan').textContent='Tersimpan';muat()}};
+$('isi').onclick=async e=>{const b=e.target,d=b.dataset;
+  if(d.u){const x=data.find(v=>v.id==d.u);f.elements.id.value=x.id;kol.forEach((k,i)=>f.elements['k'+i].value=x.data['k'+i]??'');f.scrollIntoView()}
+  if(d.h){if(b.textContent!=='Yakin hapus?'){b.textContent='Yakin hapus?';return}if(!gagal(await db.from('waka_data').delete().eq('id',d.h)))muat()}};
+muat();
+})();
+</script></body></html>

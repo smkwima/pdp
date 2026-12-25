@@ -931,6 +931,12 @@
     var mods = staf ? daftarModul(false, false).filter(function (m) { return m.href === 'kinerja.html' || m.href === 'penilaian-rekan.html' || m.href === 'ijin.html' || m.href === 'presensi.html' || m.judul === 'Asesmen' || m.judul === 'SPMB' || m.judul === 'GuruMalasMasakini' || m.judul === 'Panduan PDP'; }).map(function (m) {
       return m.href === 'kinerja.html' ? Object.assign({}, m, { desc: 'Tulis sendiri aspek bukti dukung kinerjamu, isi link dan keterangan, lalu ajukan ke Kepala Sekolah.' }) : m;
     }) : daftarModul(admin, kepsek, pengawas);
+    // Tugas tambahan (lihat akses-guard.js).
+    try {
+      (await window.menuTugas()).forEach(function (t) {
+        mods.push({ grup: 'Kepegawaian', href: t.href, warna: 'c-biru', ikon: 'briefcase', judul: t.judul, desc: t.desc });
+      });
+    } catch (e) { /* abaikan */ }
     // Aplikasi yang dikunci developer: tetap tampil, tetapi bergembok dan tidak bisa dibuka.
     try {
       var ak = window.AksesAplikasi ? await AksesAplikasi.muat() : null;
