@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tugas Tambahan — SMK Widya Mandala Tambak</title><link rel="stylesheet" href="style.css?v=23">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-client.js?v=3"></script><script src="akses-guard.js?v=13"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-client.js?v=3"></script><script src="akses-guard.js?v=14"></script>
 <style>
 body{margin:0;padding:16px;background:#f1f5f9;color:#0f172a;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
 main{max-width:980px;margin:auto}section{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;margin-bottom:14px;overflow-x:auto}
@@ -10,7 +10,6 @@ button{cursor:pointer}button[type=submit]{background:#1d4ed8;color:#fff;border:0
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left}
 </style></head><body><main>
 </head><body><main><p><a href="portal.html">← Menu Utama</a></p><h2>Tugas Tambahan</h2><section id="daftar">Memuat…</section>
-<section id="atur" hidden><h3>Beri tugas</h3><form id="f"><select name="user_id" required></select><select name="kode"></select><input name="no_sk" placeholder="Nomor SK (opsional)"><button type="submit">Simpan</button></form><div id="pj"></div></section>
 </main><script>
 (async function(){
 const db=supabaseClient,$=id=>document.getElementById(id),T=window.TUGAS;
@@ -19,15 +18,6 @@ const gagal=r=>{if(r.error)alert('Gagal: '+r.error.message);return !!r.error};
 const {peran,kode}=await window.tugasSaya();
 $('daftar').innerHTML=kode.map(k=>`<p><a href="${T[k].href}"><b>${T[k].judul}</b></a><br><small>${T[k].desc}</small></p>`).join('')||'Belum ada tugas tambahan.';
 if(peran!=='admin')return;
-$('atur').hidden=false;
-const f=$('f'),g=await db.from('profiles').select('id,nama').in('role',['guru','staf']).order('nama');
-if(gagal(g))return;
-f.elements.user_id.innerHTML='<option value="">Pilih guru / staf</option>'+g.data.map(x=>`<option value="${x.id}">${esc(x.nama)}</option>`).join('');
-f.elements.kode.innerHTML=Object.keys(T).map(k=>`<option value="${k}">${T[k].judul}</option>`).join('');
-async function muat(){const t=await db.from('tugas_tambahan').select('user_id,kode,no_sk');if(gagal(t))return;
-  $('pj').innerHTML=t.data.filter(x=>T[x.kode]).map(x=>`<p>${esc(g.data.find(y=>y.id===x.user_id)?.nama)} — ${T[x.kode].judul} ${esc(x.no_sk)} <button data-u="${x.user_id}" data-k="${x.kode}">Cabut</button></p>`).join('')}
-f.onsubmit=async e=>{e.preventDefault();if(!gagal(await db.from('tugas_tambahan').upsert(Object.fromEntries(new FormData(f))))){f.reset();muat()}};
-$('pj').onclick=async e=>{const d=e.target.dataset;if(d.u&&!gagal(await db.from('tugas_tambahan').delete().eq('user_id',d.u).eq('kode',d.k)))muat()};
-muat();
+location.replace('penugasan-admin.html#waka');
 })();
 </script></body></html>

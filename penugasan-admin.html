@@ -28,7 +28,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="unsaved-guard.js?v=1"></script>
 <script src="supabase-client.js?v=3"></script>
-<script src="akses-guard.js?v=12"></script>
+<script src="akses-guard.js?v=14"></script>
 <script src="jadwal-kegiatan.js?v=1"></script>
 <script src="app-switcher.js?v=13" defer></script>
 <script src="simpan-atas.js?v=1"></script>
@@ -82,6 +82,7 @@
       <a href="#" class="menu-item" data-view="ekskul"><i data-lucide="medal" class="menu-icon"></i><span class="menu-item__title">Ekstrakurikuler</span></a>
       <a href="#" class="menu-item" data-view="psaj"><i data-lucide="file-pen-line" class="menu-icon"></i><span class="menu-item__title">Penyusun Soal PSAJ</span></a>
       <a href="#" class="menu-item" data-view="panitiaSpmb"><i data-lucide="user-plus" class="menu-icon"></i><span class="menu-item__title">Panitia SPMB</span></a>
+      <a href="#" class="menu-item" data-view="waka"><i data-lucide="award" class="menu-icon"></i><span class="menu-item__title">Penunjukan Waka</span></a>
       <div class="sidebar__section-label">Aplikasi Terkait</div>
       <a href="admin.html" class="menu-item"><i data-lucide="file-text" class="menu-icon"></i><span class="menu-item__title">E-Rapor (Kelas, Siswa, Mapel)</span></a>
       <a href="pkl.html" class="menu-item"><i data-lucide="briefcase-business" class="menu-icon"></i><span class="menu-item__title">Pembimbing &amp; Penguji PKL</span></a>
@@ -2377,6 +2378,56 @@
     });
   }
 
+  // ================= PENUNJUKAN WAKA =================
+  // Memakai tabel tugas_tambahan; daftar Waka ada di window.TUGAS (akses-guard.js).
+  async function renderWaka() {
+    var T = window.TUGAS;
+    var pg = await supabaseClient.from('profiles').select('id, nama, role').in('role', ['guru', 'staf']).order('nama');
+    var orang = (pg.data || []).map(function (x) { return { id: x.id, nama: x.nama + (x.role === 'staf' ? ' (Staf)' : '') }; });
+    var res = await supabaseClient.from('tugas_tambahan').select('user_id, kode, no_sk');
+    var galat = pg.error || res.error;
+
+    content.innerHTML =
+      '<div class="panel-head"><div><div class="panel-head__title">Penunjukan Waka</div>' +
+      '<div class="panel-head__desc">Tunjuk guru atau staf sebagai Wakil Kepala Sekolah. Yang ditunjuk mendapat akses ke aplikasi Waka tersebut sampai penunjukannya dicabut.</div></div></div>' +
+      (galat ? '<div class="panel-note" style="color:var(--danger);">Data belum dapat dimuat: ' + escapeHtml(galat.message) + ' (pastikan migrasi_tugas_tambahan.sql sudah dijalankan).</div>' : '') +
+      '<form class="add-form" id="formWaka">' +
+      '<div class="field"><label>Guru / Staf</label><select id="wkOrang" required><option value="">Pilih guru / staf</option>' + opsiTerpilih(orang) + '</select></div>' +
+      '<div class="field"><label>Jabatan</label><select id="wkKode">' + Object.keys(T).map(function (k) { return '<option value="' + k + '">' + escapeHtml(T[k].judul) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="field"><label>Nomor SK (opsional)</label><input type="text" id="wkSk"></div>' +
+      '<button type="submit" class="btn-small btn-small--primary">Tetapkan</button>' +
+      '</form>' +
+      '<div class="table-wrap"><table class="data-table"><thead><tr><th>Jabatan</th><th>Pejabat</th><th>Aplikasi</th></tr></thead><tbody>' +
+      Object.keys(T).map(function (k) {
+        var pejabat = (res.data || []).filter(function (r) { return r.kode === k; }).map(function (r) {
+          var o = orang.find(function (x) { return x.id === r.user_id; });
+          return '<div style="margin:3px 0;">' + escapeHtml(o ? o.nama : '(akun tidak ditemukan)') + (r.no_sk ? ' · SK ' + escapeHtml(r.no_sk) : '') +
+            ' <button type="button" class="btn-small btn-small--danger" data-cabut="' + r.user_id + '" data-kode="' + k + '">Cabut</button></div>';
+        }).join('');
+        return '<tr><td>' + escapeHtml(T[k].judul) + '</td><td>' + (pejabat || 'Belum ditunjuk') + '</td>' +
+          '<td><a class="btn-small" href="' + T[k].href + '">Buka</a></td></tr>';
+      }).join('') + '</tbody></table></div>';
+
+    document.getElementById('formWaka').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var isi = { user_id: document.getElementById('wkOrang').value, kode: document.getElementById('wkKode').value };
+      var sk = document.getElementById('wkSk').value.trim();
+      if (sk) isi.no_sk = sk; // dikosongkan = nomor SK lama tidak tertimpa
+      var r = await supabaseClient.from('tugas_tambahan').upsert(isi);
+      if (r.error) { alert('Gagal menetapkan: ' + r.error.message); return; }
+      renderWaka();
+    });
+
+    content.querySelectorAll('[data-cabut]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        if (!confirm('Cabut penunjukan ' + T[b.dataset.kode].judul + ' ini?')) return;
+        var r = await supabaseClient.from('tugas_tambahan').delete().eq('user_id', b.dataset.cabut).eq('kode', b.dataset.kode);
+        if (r.error) { alert('Gagal mencabut: ' + r.error.message); return; }
+        renderWaka();
+      });
+    });
+  }
+
   async function renderRingkasan() {
     content.innerHTML = '<div class="panel-note">Memuat ringkasan penugasan...</div>';
     if (!tahunAktif) { content.innerHTML = pesanBelumAdaTahunAktif('menampilkan ringkasan penugasan'); return; }
@@ -2394,7 +2445,8 @@
       supabaseClient.from('pembina_ekstrakurikuler').select('guru_id, ekstrakurikuler_id').eq('tahun_ajaran_id', ta),
       supabaseClient.from('panitia_spmb').select('guru_id').eq('tahun_ajaran_id', ta),
       supabaseClient.from('penyusun_soal_psaj').select('guru_id, mapel_id').eq('tahun_ajaran_id', ta),
-      supabaseClient.from('mata_pelajaran').select('id, nama').eq('untuk_psaj', true).order('nama')
+      supabaseClient.from('mata_pelajaran').select('id, nama').eq('untuk_psaj', true).order('nama'),
+      supabaseClient.from('tugas_tambahan').select('user_id, kode')
     ]);
     var guru = ambil(res[0], 'guru'), kelas = ambil(res[1], 'kelas'), pen = res[2];
     var wali = ambil(res[3], 'wali kelas'), pj = ambil(res[4], 'PJ kokurikuler');
@@ -2413,6 +2465,9 @@
     pembina.forEach(function (p) { guruBertugas[p.guru_id] = true; ekskulAdaPembina[p.ekstrakurikuler_id] = true; });
     panitia.forEach(function (p) { guruBertugas[p.guru_id] = true; });
     psaj.forEach(function (p) { guruBertugas[p.guru_id] = true; });
+
+    var waka = res[10].error ? [] : (res[10].data || []).filter(function (w) { return window.TUGAS[w.kode]; });
+    waka.forEach(function (w) { guruBertugas[w.user_id] = true; });
 
     var guruTanpaTugas = guru.filter(function (g) { return !guruBertugas[g.id]; }).map(function (g) { return g.nama; }).sort(urutAlfa);
     var kelasTanpaWali = kelas.filter(function (k) { return !kelasAdaWali[k.id]; }).map(function (k) { return k.nama; }).sort(urutAlfa);
@@ -2447,6 +2502,7 @@
         kartuStat('medal', 'Pembina Ekskul', pembina.length, 'dari ' + ekskul.length + ' ekskul') +
         kartuStat('user-plus', 'Panitia SPMB', panitia.length, 'guru ditugaskan') +
         kartuStat('file-pen-line', 'Penyusun Soal PSAJ', psaj.length, 'dari ' + mapelPsaj.length + ' mapel PSAJ') +
+        kartuStat('award', 'Waka', waka.length, 'penunjukan') +
       '</div>' +
       '<div class="panel-head"><div><div class="panel-head__title" style="font-size:15px;">Kelola cepat</div></div></div>' +
       '<div class="gpa-pintas">' +
@@ -2457,6 +2513,7 @@
         pintas('ekskul', 'medal', 'Ekstrakurikuler', 'Kegiatan, peserta, dan pembina') +
         pintas('psaj', 'file-pen-line', 'Penyusun Soal PSAJ', 'Guru penyusun soal PSAJ per mata pelajaran') +
         pintas('panitiaSpmb', 'user-plus', 'Panitia SPMB', 'Guru yang memantau jumlah pendaftar SPMB') +
+        pintas('waka', 'award', 'Penunjukan Waka', 'Tunjuk Waka dan buka aplikasinya') +
       '</div>' +
       '<div class="panel-head"><div><div class="panel-head__title" style="font-size:15px;">Perlu dilengkapi</div></div></div>' +
       '<div class="gpa-cek">' +
@@ -2464,7 +2521,7 @@
         kotak('Kelas belum ada penugasan mapel', kelasTanpaPen, 'Semua kelas sudah punya penugasan mapel.', 'Isi di menu Intrakurikuler.') +
         kotak('Ekskul belum punya pembina', ekskulTanpaPembina, 'Semua ekskul sudah punya pembina.', 'Tetapkan di menu Ekstrakurikuler.') +
         (mapelPsaj.length ? kotak('Mapel PSAJ belum punya penyusun soal', psajTanpaPenyusun, 'Semua mapel PSAJ sudah punya penyusun soal.', 'Tetapkan di menu Penyusun Soal PSAJ.') : '') +
-        kotak('Guru belum memegang tugas apa pun', guruTanpaTugas, 'Semua guru sudah memegang minimal satu tugas.', 'Belum mengajar, wali kelas, PJ kokurikuler, pembina ekskul, panitia SPMB, maupun penyusun soal PSAJ.') +
+        kotak('Guru belum memegang tugas apa pun', guruTanpaTugas, 'Semua guru sudah memegang minimal satu tugas.', 'Belum mengajar, wali kelas, PJ kokurikuler, pembina ekskul, panitia SPMB, penyusun soal PSAJ, maupun Waka.') +
       '</div>';
 
     content.querySelectorAll('[data-pintas]').forEach(function (a) {
@@ -2474,7 +2531,7 @@
   }
 
 
-  var views = { ringkasan: renderRingkasan, guru: renderGuru, penugasan: renderPenugasan, waliKelas: renderWaliKelas, kokurikuler: renderKokurikuler, ekskul: renderEkstrakurikuler, panitiaSpmb: renderPanitiaSpmb, psaj: renderPsaj };
+  var views = { ringkasan: renderRingkasan, guru: renderGuru, penugasan: renderPenugasan, waliKelas: renderWaliKelas, kokurikuler: renderKokurikuler, ekskul: renderEkstrakurikuler, panitiaSpmb: renderPanitiaSpmb, psaj: renderPsaj, waka: renderWaka };
 
   document.querySelectorAll('#menuAdmin .menu-item').forEach(function (item) {
     item.addEventListener('click', function (e) {

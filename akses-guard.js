@@ -506,6 +506,7 @@
   };
   window.menuTugas = async function () {
     var s = await window.tugasSaya();
+    if (s.peran === 'admin') return []; // admin: lewat Guru & Penugasan > Penunjukan Waka
     if (s.peran === 'staf') return s.kode.map(function (k) { return window.TUGAS[k]; });
     return s.kode.length ? [{ judul: 'Tugas Tambahan', href: 'tugas.html', desc: 'Aplikasi sesuai tugas tambahan' }] : [];
   };
