@@ -490,12 +490,21 @@
     pasangGaya();
     D = { guru: [], erapor: null, kinerja: null, pkl: null, supervisi: null, spmb: null, ta: ta };
 
+    // Kartu SPMB bisa dimatikan admin (Pengaturan Sekolah > Kartu Dashboard).
+    var adaSpmb = !ringkas;
+    if (adaSpmb) {
+      try {
+        var ps = await supabaseClient.from('pengaturan_dashboard').select('tampil').eq('kunci', 'kartu_spmb').maybeSingle();
+        if (ps.data && ps.data.tampil === false) adaSpmb = false;
+      } catch (e) { /* gagal dibaca: tetap tampil */ }
+    }
+
     el.innerHTML = '<div class="dk-cards">' +
       kartu('dkErapor', 'file-text', 'Nilai E-Rapor', 'admin.html') +
       kartu('dkKinerja', 'award', 'Kinerja Guru', 'kinerja.html') +
       kartu('dkPkl', 'briefcase-business', 'Nilai PKL', 'pkl.html') +
       kartu('dkSupervisi', 'clipboard-check', 'Supervisi', 'supervisi-admin.html') +
-      (ringkas ? '' : kartuSpmb()) +
+      (adaSpmb ? kartuSpmb() : '') +
       '</div><div id="dkGalat"></div>';
     if (window.lucide) lucide.createIcons();
     // Kartu aplikasi yang disembunyikan developer ikut hilang (developer tetap melihat); kartu lain mengisi tempatnya.
@@ -526,7 +535,7 @@
     } else {
       ['dkErapor', 'dkKinerja', 'dkPkl'].forEach(function (id) { isiKartu(id, '—', 'Belum ada tahun ajaran aktif.'); });
     }
-    if (!ringkas) tugas.push(muatSpmb().then(function (v) { D.spmb = v; renderKartuSpmb(); }, function (x) { gagalKartu('dkSpmb', x && x.message); galat.push('SPMB'); }));
+    if (adaSpmb) tugas.push(muatSpmb().then(function (v) { D.spmb = v; renderKartuSpmb(); }, function (x) { gagalKartu('dkSpmb', x && x.message); galat.push('SPMB'); }));
     await Promise.all(tugas);
 
     if (galat.length) {

@@ -69,6 +69,14 @@
     } catch (e) { return false; }
   }
 
+  // Belum ada tabel / baris pengaturan, atau gagal dibaca: kartu tetap tampil seperti biasa.
+  async function kartuDinyalakan() {
+    try {
+      var r = await supabaseClient.from('pengaturan_dashboard').select('tampil').eq('kunci', 'kartu_spmb').maybeSingle();
+      return !(r.data && r.data.tampil === false);
+    } catch (e) { return true; }
+  }
+
   function isi(el, s) {
     var jml = Number(s.jumlah) || 0, ok = Number(s.terverifikasi) || 0, pend = Number(s.pending) || 0;
     el.innerHTML =
@@ -83,6 +91,7 @@
     var wadah = document.getElementById('psWadah'), judul = document.getElementById('secPs');
     if (!wadah) return;
     if (!(await adalahPanitia(ta, uid))) return;
+    if (!(await kartuDinyalakan())) return; // dimatikan admin di Pengaturan Sekolah > Kartu Dashboard
     if (document.getElementById('psPanel')) return;
     pasangGaya();
     if (judul) judul.style.display = '';
