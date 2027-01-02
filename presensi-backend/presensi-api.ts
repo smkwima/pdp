@@ -54,7 +54,14 @@ async function siapa(token: string) {
   const { id } = await u.json();
   const p = await fetch(`${RAPOR_URL}/rest/v1/profiles?id=eq.${id}&select=role,kode_mesin,nama`, { headers: h });
   const rows = await p.json();
-  return { id: id as string, role: Array.isArray(rows) ? (rows[0]?.role as string) : undefined, kode_mesin: Array.isArray(rows) ? (rows[0]?.kode_mesin as string | null) : null, nama: Array.isArray(rows) ? ((rows[0]?.nama as string | null) ?? null) : null };
+  // Tugas tambahan "Kepegawaian" (hanya staf): boleh mengelola presensi seperti admin.
+  let kepegawaian = false;
+  if (Array.isArray(rows) && rows[0]?.role === "staf") {
+    const t = await fetch(`${RAPOR_URL}/rest/v1/tugas_tambahan?user_id=eq.${id}&kode=eq.kepegawaian&select=kode`, { headers: h }).catch(() => null);
+    const tr = t && t.ok ? await t.json().catch(() => []) : [];
+    kepegawaian = Array.isArray(tr) && tr.length > 0;
+  }
+  return { id: id as string, kepegawaian, role: Array.isArray(rows) ? (rows[0]?.role as string) : undefined, kode_mesin: Array.isArray(rows) ? (rows[0]?.kode_mesin as string | null) : null, nama: Array.isArray(rows) ? ((rows[0]?.nama as string | null) ?? null) : null };
 }
 
 // Waktu server (WIB) — tidak percaya jam HP.
@@ -71,9 +78,11 @@ function jarak(a: number, b: number, c: number, d: number) {
 }
 const detik = (t: string) => { const [h, m, s] = t.split(":"); return +h * 3600 + +m * 60 + +(s ?? 0); };
 const ok = <T>(r: { data: T; error: { message: string } | null }) => { if (r.error) throw new Tolak(r.error.message, 500); return r.data; };
-const butuhAdmin = (me: { role?: string }) => { if (me.role !== "admin") throw new Tolak("Hanya admin", 403); };
+type Aku = { role?: string; kepegawaian?: boolean };
+const pengelola = (me: Aku) => me.role === "admin" || me.kepegawaian === true; // admin atau staf Kepegawaian
+const butuhAdmin = (me: Aku) => { if (!pengelola(me)) throw new Tolak("Hanya admin atau staf Kepegawaian", 403); };
 // Rekap harian & foto: admin dan kepala sekolah (kepala sekolah hanya membaca).
-const butuhAdminAtauKepsek = (me: { role?: string }) => { if (me.role !== "admin" && me.role !== "kepsek") throw new Tolak("Hanya admin atau kepala sekolah", 403); };
+const butuhAdminAtauKepsek = (me: Aku) => { if (!pengelola(me) && me.role !== "kepsek") throw new Tolak("Hanya admin, kepala sekolah, atau staf Kepegawaian", 403); };
 
 // ---------- Ijin / sakit / dinas luar (dibaca dari database Rekap Absen, tabel absen_ijin) ----------
 // Kunci anon Rekap Absen hanya bisa membaca pengajuan berstatus 'disetujui' (lihat rekap_ijin_persetujuan.sql),
@@ -576,7 +585,8 @@ Deno.serve(async (req) => {
 
       case "rekap_bulanan": { // admin & kepala sekolah (baca-saja): ringkasan presensi online satu bulan untuk banyak pegawai.
         // Guru/staf: hanya data DIRINYA SENDIRI (dipakai kartu "Predikat Kedisiplinan (Online)" di Menu Utama).
-        const pimpinan = me.role === "admin" || me.role === "kepsek";
+        // Staf Kepegawaian hanya dianggap pimpinan bila meminta daftar pegawai; tanpa daftar = kartu predikat miliknya sendiri.
+        const pimpinan = me.role === "admin" || me.role === "kepsek" || (me.kepegawaian && Array.isArray(body.pegawai));
         const bln = String(body.bulan ?? "");
         if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(bln) || bln < "2000-01") throw new Tolak("Bulan tidak valid");
         const jml = new Date(Date.UTC(+bln.slice(0, 4), +bln.slice(5, 7), 0)).getUTCDate();
@@ -652,8 +662,8 @@ Deno.serve(async (req) => {
         return json({ bulan: bln, hari_ini: w.tanggal, ijin_ok: ij !== null, hasil });
       }
 
-      case "reset_data": { // admin: hapus SEMUA data presensi (log + Tugas Luar) dan/atau SEMUA foto di storage
-        butuhAdmin(me);
+      case "reset_data": { // admin SAJA (tidak untuk staf Kepegawaian): hapus SEMUA data presensi dan/atau SEMUA foto
+        if (me.role !== "admin") throw new Tolak("Reset data hanya bisa dilakukan admin", 403);
         if (body.konfirmasi !== "RESET") throw new Tolak("Ketik RESET untuk mengonfirmasi");
         const data = body.data === true, foto = body.foto === true;
         if (!data && !foto) throw new Tolak("Pilih yang akan direset: data presensi dan/atau foto");
@@ -671,7 +681,7 @@ Deno.serve(async (req) => {
 
       case "url": { // admin & kepala sekolah: semua foto; lainnya: hanya foto sendiri
         const paths: string[] = (Array.isArray(body.paths) ? body.paths : []).slice(0, 300).map(String);
-        return json({ urls: await signedUrls(paths.filter((p) => me.role === "admin" || me.role === "kepsek" || p.startsWith(me.id + "/"))) });
+        return json({ urls: await signedUrls(paths.filter((p) => pengelola(me) || me.role === "kepsek" || p.startsWith(me.id + "/"))) });
       }
 
       case "jadwal_list": { // admin: jadwal reguler/tes semua pegawai

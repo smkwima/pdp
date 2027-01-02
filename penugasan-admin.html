@@ -83,6 +83,7 @@
       <a href="#" class="menu-item" data-view="psaj"><i data-lucide="file-pen-line" class="menu-icon"></i><span class="menu-item__title">Penyusun Soal PSAJ</span></a>
       <a href="#" class="menu-item" data-view="panitiaSpmb"><i data-lucide="user-plus" class="menu-icon"></i><span class="menu-item__title">Panitia SPMB</span></a>
       <a href="#" class="menu-item" data-view="waka"><i data-lucide="award" class="menu-icon"></i><span class="menu-item__title">Penunjukan Waka</span></a>
+      <a href="#" class="menu-item" data-view="tugasStaf"><i data-lucide="id-card" class="menu-icon"></i><span class="menu-item__title">Tugas Tambahan Staf</span></a>
       <div class="sidebar__section-label">Aplikasi Terkait</div>
       <a href="admin.html" class="menu-item"><i data-lucide="file-text" class="menu-icon"></i><span class="menu-item__title">E-Rapor (Kelas, Siswa, Mapel)</span></a>
       <a href="pkl.html" class="menu-item"><i data-lucide="briefcase-business" class="menu-icon"></i><span class="menu-item__title">Pembimbing &amp; Penguji PKL</span></a>
@@ -2428,6 +2429,53 @@
     });
   }
 
+  // ================= TUGAS TAMBAHAN STAF =================
+  // Memakai tabel tugas_tambahan. Kode 'kepegawaian' memberi hak mengelola Presensi Online.
+  async function renderTugasStaf() {
+    var pg = await supabaseClient.from('profiles').select('id, nama').eq('role', 'staf').order('nama');
+    var res = await supabaseClient.from('tugas_tambahan').select('user_id, no_sk').eq('kode', 'kepegawaian');
+    var galat = pg.error || res.error;
+    var staf = pg.data || [];
+
+    content.innerHTML =
+      '<div class="panel-head"><div><div class="panel-head__title">Tugas Tambahan Staf — Kepegawaian</div>' +
+      '<div class="panel-head__desc">Staf Kepegawaian dapat mengelola Presensi Online seperti admin (rekap, lokasi, jadwal, pengaturan, data pegawai), kecuali reset data presensi. Ia tetap melakukan presensi sendiri.</div></div></div>' +
+      (galat ? '<div class="panel-note" style="color:var(--danger);">Data belum dapat dimuat: ' + escapeHtml(galat.message) + ' (pastikan migrasi_tugas_tambahan.sql dan migrasi_kepegawaian.sql sudah dijalankan).</div>' : '') +
+      '<form class="add-form" id="formTugasStaf">' +
+      '<div class="field"><label>Staf</label><select id="tsOrang" required><option value="">Pilih staf</option>' + opsiTerpilih(staf) + '</select></div>' +
+      '<div class="field"><label>Nomor SK (opsional)</label><input type="text" id="tsSk"></div>' +
+      '<button type="submit" class="btn-small btn-small--primary">Tugaskan</button>' +
+      '</form>' +
+      '<div class="table-wrap"><table class="data-table"><thead><tr><th>Nama</th><th>Tugas</th><th>Nomor SK</th><th></th></tr></thead><tbody>' +
+      ((res.data || []).map(function (r) {
+        var o = staf.find(function (x) { return x.id === r.user_id; });
+        return '<tr><td>' + escapeHtml(o ? o.nama : '(bukan akun staf)') + '</td><td>Kepegawaian</td><td>' + escapeHtml(r.no_sk || '—') + '</td>' +
+          '<td style="white-space:nowrap;"><button type="button" class="btn-small btn-small--danger" data-cabut="' + r.user_id + '">Cabut</button></td></tr>';
+      }).join('') || '<tr><td colspan="4">Belum ada staf Kepegawaian.</td></tr>') +
+      '</tbody></table></div>' +
+      (!galat && !staf.length ? '<div class="panel-note">Belum ada akun berperan staf.</div>' : '');
+
+    document.getElementById('formTugasStaf').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var isi = { user_id: document.getElementById('tsOrang').value, kode: 'kepegawaian' };
+      var sk = document.getElementById('tsSk').value.trim();
+      if (sk) isi.no_sk = sk;
+      var r = await supabaseClient.from('tugas_tambahan').upsert(isi);
+      if (r.error) { alert('Gagal menugaskan: ' + r.error.message); return; }
+      renderTugasStaf();
+    });
+
+    content.querySelectorAll('[data-cabut]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        if (!confirm('Cabut tugas Kepegawaian dari staf ini?')) return;
+        var r = await supabaseClient.from('tugas_tambahan').delete().eq('user_id', b.dataset.cabut).eq('kode', 'kepegawaian');
+        if (r.error) { alert('Gagal mencabut: ' + r.error.message); return; }
+        renderTugasStaf();
+      });
+    });
+    if (window.lucide) lucide.createIcons();
+  }
+
   async function renderRingkasan() {
     content.innerHTML = '<div class="panel-note">Memuat ringkasan penugasan...</div>';
     if (!tahunAktif) { content.innerHTML = pesanBelumAdaTahunAktif('menampilkan ringkasan penugasan'); return; }
@@ -2531,7 +2579,7 @@
   }
 
 
-  var views = { ringkasan: renderRingkasan, guru: renderGuru, penugasan: renderPenugasan, waliKelas: renderWaliKelas, kokurikuler: renderKokurikuler, ekskul: renderEkstrakurikuler, panitiaSpmb: renderPanitiaSpmb, psaj: renderPsaj, waka: renderWaka };
+  var views = { ringkasan: renderRingkasan, guru: renderGuru, penugasan: renderPenugasan, waliKelas: renderWaliKelas, kokurikuler: renderKokurikuler, ekskul: renderEkstrakurikuler, panitiaSpmb: renderPanitiaSpmb, psaj: renderPsaj, waka: renderWaka, tugasStaf: renderTugasStaf };
 
   document.querySelectorAll('#menuAdmin .menu-item').forEach(function (item) {
     item.addEventListener('click', function (e) {
