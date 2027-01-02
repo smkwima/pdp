@@ -5074,8 +5074,9 @@
       siswaList.sort(function (a, b) { return a.nama.localeCompare(b.nama); });
 
       if (!siswaList.length) {
-        content.innerHTML = renderPlaceholder('Nilai Ekstrakurikuler — ' + ekskul.nama,
-          'Belum ada siswa yang ditetapkan sebagai peserta ' + ekskul.nama + ' pada tahun ajaran ini. Hubungi admin untuk menetapkan peserta di menu "Ekstrakurikuler".');
+        content.innerHTML = renderPlaceholder('Nilai Ekstrakurikuler — ' + escapeHtml(ekskul.nama),
+          'Belum ada anggota ' + escapeHtml(ekskul.nama) + ' pada tahun ajaran ini.<br><button class="btn-small btn-small--primary" id="btnKelolaAnggota" style="margin-top:12px;">Tambah Anggota</button>');
+        document.getElementById('btnKelolaAnggota').addEventListener('click', function () { renderAnggotaEkskul(ekskul); });
         return;
       }
 
@@ -5126,6 +5127,7 @@
         '<div class="panel-head__desc">Tahun Ajaran ' + escapeHtml(tahunAktif.nama) + '. Isi Predikat dan Deskripsi untuk tiap peserta.</div></div>' +
         '<button class="btn-small btn-small--primary" id="btnSimpanEkskul">Simpan Semua Nilai</button></div>' +
         '<div class="toolbar">' +
+        '<button class="btn-small" id="btnKelolaAnggota" data-guard-nav="#content">👥 Kelola Anggota</button>' +
         '<button class="btn-small" id="btnExportEkskul">⬇ Unduh Data (Excel)</button>' +
         '<button class="btn-small" id="btnTemplateEkskul">⬇ Unduh Template Excel</button>' +
         '<button class="btn-small" id="btnImportEkskul">⬆ Import dari Excel</button>' +
@@ -5136,6 +5138,7 @@
         '<div class="table-wrap"><table class="data-table"><thead><tr><th>No</th><th>NIS</th><th>Nama</th><th>Kelas</th><th>Predikat</th><th>Deskripsi</th></tr></thead>' +
         '<tbody>' + rowsHtml + '</tbody></table></div>';
       SimpanAtas.pasang('btnSimpanEkskul');
+      document.getElementById('btnKelolaAnggota').addEventListener('click', function () { renderAnggotaEkskul(ekskul); });
 
       // ---------- Unduh Template & Import Excel (isi massal) ----------
       // Template sudah berisi seluruh peserta ekskul ini (NIS, Nama, Kelas)
@@ -5291,6 +5294,79 @@
       });
     }
 
+
+    // ================= PEMBINA: Kelola Anggota Ekstrakurikuler =================
+    // Lewat fungsi database (migrasi_anggota_ekskul.sql) yang memastikan pemanggil pembina ekskul ini.
+    async function renderAnggotaEkskul(ekskul) {
+      content.innerHTML = renderPlaceholder('Memuat...', 'Mengambil daftar kelas.');
+      var kelasRes = await supabaseClient.from('kelas').select('id, nama').order('nama');
+
+      content.innerHTML =
+        '<div class="panel-head"><div><div class="panel-head__title">Anggota — ' + escapeHtml(ekskul.nama) + '</div>' +
+        '<div class="panel-head__desc">Tahun Ajaran ' + escapeHtml(tahunAktif.nama) + '. Pilih kelas, centang siswa yang ikut, lalu klik "Simpan Anggota". Anggota dari kelas lain tidak berubah.</div></div>' +
+        '<button class="btn-small" id="btnKeNilai" data-guard-nav="#content">← Kembali ke Nilai</button></div>' +
+        (kelasRes.error ? '<div class="import-summary">Gagal memuat kelas: ' + escapeHtml(kelasRes.error.message) + '</div>' : '') +
+        '<div class="add-form" data-guard-ignore><div class="field"><label>Kelas</label><select id="agKelas"><option value="">— Pilih Kelas —</option>' +
+        (kelasRes.data || []).map(function (k) { return '<option value="' + k.id + '">' + escapeHtml(k.nama) + '</option>'; }).join('') +
+        '</select></div></div>' +
+        '<div id="agArea"></div>';
+
+      document.getElementById('btnKeNilai').addEventListener('click', function () { renderNilaiEkstrakurikuler(ekskul); });
+
+      var pilih = document.getElementById('agKelas');
+      var area = document.getElementById('agArea');
+      var kelasDipilih = '';
+
+      pilih.addEventListener('change', async function () {
+        if (window.UnsavedGuard && UnsavedGuard.hasChanges(area) &&
+            !confirm('Centang di kelas ini belum disimpan. Pindah kelas tanpa menyimpan?')) {
+          pilih.value = kelasDipilih;
+          return;
+        }
+        var kelasId = kelasDipilih = pilih.value;
+        if (!kelasId) { area.innerHTML = ''; return; }
+        area.innerHTML = '<div class="panel-note">Memuat daftar siswa...</div>';
+
+        var res = await supabaseClient.rpc('ekskul_siswa_kelas', { p_ekskul: String(ekskul.id), p_tahun: tahunAktif.id, p_kelas: kelasId });
+        if (pilih.value !== kelasId) return; // kelas sudah diganti selagi memuat
+        if (res.error) { area.innerHTML = '<div class="import-summary">Gagal memuat siswa: ' + escapeHtml(res.error.message) + '</div>'; return; }
+        var daftar = res.data || [];
+        if (!daftar.length) { area.innerHTML = '<div class="panel-note">Belum ada siswa aktif di kelas ini.</div>'; return; }
+
+        area.innerHTML =
+          '<div class="table-wrap"><table class="data-table"><thead><tr><th>No</th><th>NIS</th><th>Nama</th><th style="text-align:center;">Ikut?<br><label style="font-weight:normal;font-size:11px;" data-guard-ignore><input type="checkbox" id="agSemua"> Pilih Semua</label></th></tr></thead><tbody>' +
+          daftar.map(function (x, i) {
+            return '<tr><td>' + (i + 1) + '</td><td>' + escapeHtml(x.nis || '—') + '</td><td>' + escapeHtml(x.nama) + '</td>' +
+              '<td style="text-align:center;"><input type="checkbox" class="ag-cek" data-siswa="' + x.siswa_id + '"' + (x.ikut ? ' checked' : '') + '></td></tr>';
+          }).join('') + '</tbody></table></div>' +
+          '<button class="btn-small btn-small--primary" id="btnSimpanAnggota" style="margin-top:10px;">Simpan Anggota</button>' +
+          '<div id="agMsg"></div>';
+        SimpanAtas.pasang('btnSimpanAnggota');
+
+        var semua = document.getElementById('agSemua');
+        var cek = Array.prototype.slice.call(area.querySelectorAll('.ag-cek'));
+        function segarkan() {
+          var n = cek.filter(function (c) { return c.checked; }).length;
+          semua.checked = n === cek.length;
+          semua.indeterminate = n > 0 && n < cek.length;
+        }
+        semua.addEventListener('change', function () { cek.forEach(function (c) { c.checked = semua.checked; }); });
+        cek.forEach(function (c) { c.addEventListener('change', segarkan); });
+        segarkan();
+
+        document.getElementById('btnSimpanAnggota').addEventListener('click', async function () {
+          var btn = this;
+          btn.disabled = true; pilih.disabled = true; btn.textContent = 'Menyimpan...';
+          var r = await supabaseClient.rpc('ekskul_simpan_anggota', {
+            p_ekskul: String(ekskul.id), p_tahun: tahunAktif.id, p_kelas: kelasId,
+            p_siswa: cek.filter(function (c) { return c.checked; }).map(function (c) { return c.dataset.siswa; })
+          });
+          btn.disabled = false; pilih.disabled = false; btn.textContent = 'Simpan Anggota';
+          document.getElementById('agMsg').innerHTML = '<div class="import-summary">' +
+            (r.error ? 'Gagal menyimpan: ' + escapeHtml(r.error.message) : r.data + ' siswa kelas ini menjadi anggota ' + escapeHtml(ekskul.nama) + '.') + '</div>';
+        });
+      });
+    }
 
     // ================= WALI KELAS: Rekap Ekstrakurikuler (baca saja) =================
     // Menampilkan, untuk tiap siswa di kelas yang diampu wali kelas,
