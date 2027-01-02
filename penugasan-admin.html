@@ -2430,34 +2430,42 @@
   }
 
   // ================= TUGAS TAMBAHAN STAF =================
-  // Memakai tabel tugas_tambahan. Kode 'kepegawaian' memberi hak mengelola Presensi Online.
+  // Memakai tabel tugas_tambahan. Tugas baru cukup ditambahkan di daftar ini (kode harus unik).
+  // Catatan: daftar ini hanya untuk penugasan; hak akses tiap tugas diatur di aplikasi terkait.
+  var TUGAS_STAF = {
+    kepegawaian: { judul: 'Kepegawaian', desc: 'mengelola Presensi Online seperti admin, kecuali reset data presensi' }
+  };
+
   async function renderTugasStaf() {
     var pg = await supabaseClient.from('profiles').select('id, nama').eq('role', 'staf').order('nama');
-    var res = await supabaseClient.from('tugas_tambahan').select('user_id, no_sk').eq('kode', 'kepegawaian');
+    var res = await supabaseClient.from('tugas_tambahan').select('user_id, kode, no_sk').in('kode', Object.keys(TUGAS_STAF));
     var galat = pg.error || res.error;
     var staf = pg.data || [];
 
     content.innerHTML =
-      '<div class="panel-head"><div><div class="panel-head__title">Tugas Tambahan Staf — Kepegawaian</div>' +
-      '<div class="panel-head__desc">Staf Kepegawaian dapat mengelola Presensi Online seperti admin (rekap, lokasi, jadwal, pengaturan, data pegawai), kecuali reset data presensi. Ia tetap melakukan presensi sendiri.</div></div></div>' +
+      '<div class="panel-head"><div><div class="panel-head__title">Tugas Tambahan Staf</div>' +
+      '<div class="panel-head__desc">Pilih nama staf, lalu tugas tambahannya. Satu staf boleh memegang lebih dari satu tugas. ' +
+      Object.keys(TUGAS_STAF).map(function (k) { return escapeHtml(TUGAS_STAF[k].judul + ': ' + TUGAS_STAF[k].desc + '.'); }).join(' ') + '</div></div></div>' +
       (galat ? '<div class="panel-note" style="color:var(--danger);">Data belum dapat dimuat: ' + escapeHtml(galat.message) + ' (pastikan migrasi_tugas_tambahan.sql dan migrasi_kepegawaian.sql sudah dijalankan).</div>' : '') +
       '<form class="add-form" id="formTugasStaf">' +
-      '<div class="field"><label>Staf</label><select id="tsOrang" required><option value="">Pilih staf</option>' + opsiTerpilih(staf) + '</select></div>' +
+      '<div class="field"><label>Nama Staf</label><select id="tsOrang" required><option value="">Pilih staf</option>' + opsiTerpilih(staf) + '</select></div>' +
+      '<div class="field"><label>Tugas Tambahan</label><select id="tsKode" required><option value="">Pilih tugas</option>' +
+        Object.keys(TUGAS_STAF).map(function (k) { return '<option value="' + k + '">' + escapeHtml(TUGAS_STAF[k].judul) + '</option>'; }).join('') + '</select></div>' +
       '<div class="field"><label>Nomor SK (opsional)</label><input type="text" id="tsSk"></div>' +
       '<button type="submit" class="btn-small btn-small--primary">Tugaskan</button>' +
       '</form>' +
       '<div class="table-wrap"><table class="data-table"><thead><tr><th>Nama</th><th>Tugas</th><th>Nomor SK</th><th></th></tr></thead><tbody>' +
       ((res.data || []).map(function (r) {
         var o = staf.find(function (x) { return x.id === r.user_id; });
-        return '<tr><td>' + escapeHtml(o ? o.nama : '(bukan akun staf)') + '</td><td>Kepegawaian</td><td>' + escapeHtml(r.no_sk || '—') + '</td>' +
-          '<td style="white-space:nowrap;"><button type="button" class="btn-small btn-small--danger" data-cabut="' + r.user_id + '">Cabut</button></td></tr>';
-      }).join('') || '<tr><td colspan="4">Belum ada staf Kepegawaian.</td></tr>') +
+        return '<tr><td>' + escapeHtml(o ? o.nama : '(bukan akun staf)') + '</td><td>' + escapeHtml(TUGAS_STAF[r.kode].judul) + '</td><td>' + escapeHtml(r.no_sk || '—') + '</td>' +
+          '<td style="white-space:nowrap;"><button type="button" class="btn-small btn-small--danger" data-cabut="' + r.user_id + '" data-kode="' + r.kode + '">Cabut</button></td></tr>';
+      }).join('') || '<tr><td colspan="4">Belum ada staf yang ditugaskan.</td></tr>') +
       '</tbody></table></div>' +
       (!galat && !staf.length ? '<div class="panel-note">Belum ada akun berperan staf.</div>' : '');
 
     document.getElementById('formTugasStaf').addEventListener('submit', async function (e) {
       e.preventDefault();
-      var isi = { user_id: document.getElementById('tsOrang').value, kode: 'kepegawaian' };
+      var isi = { user_id: document.getElementById('tsOrang').value, kode: document.getElementById('tsKode').value };
       var sk = document.getElementById('tsSk').value.trim();
       if (sk) isi.no_sk = sk;
       var r = await supabaseClient.from('tugas_tambahan').upsert(isi);
@@ -2467,8 +2475,8 @@
 
     content.querySelectorAll('[data-cabut]').forEach(function (b) {
       b.addEventListener('click', async function () {
-        if (!confirm('Cabut tugas Kepegawaian dari staf ini?')) return;
-        var r = await supabaseClient.from('tugas_tambahan').delete().eq('user_id', b.dataset.cabut).eq('kode', 'kepegawaian');
+        if (!confirm('Cabut tugas ' + TUGAS_STAF[b.dataset.kode].judul + ' dari staf ini?')) return;
+        var r = await supabaseClient.from('tugas_tambahan').delete().eq('user_id', b.dataset.cabut).eq('kode', b.dataset.kode);
         if (r.error) { alert('Gagal mencabut: ' + r.error.message); return; }
         renderTugasStaf();
       });
@@ -2551,6 +2559,7 @@
         kartuStat('user-plus', 'Panitia SPMB', panitia.length, 'guru ditugaskan') +
         kartuStat('file-pen-line', 'Penyusun Soal PSAJ', psaj.length, 'dari ' + mapelPsaj.length + ' mapel PSAJ') +
         kartuStat('award', 'Waka', waka.length, 'penunjukan') +
+        kartuStat('id-card', 'Tugas Tambahan Staf', (res[10].data || []).filter(function (w) { return TUGAS_STAF[w.kode]; }).length, 'penugasan') +
       '</div>' +
       '<div class="panel-head"><div><div class="panel-head__title" style="font-size:15px;">Kelola cepat</div></div></div>' +
       '<div class="gpa-pintas">' +
@@ -2562,6 +2571,7 @@
         pintas('psaj', 'file-pen-line', 'Penyusun Soal PSAJ', 'Guru penyusun soal PSAJ per mata pelajaran') +
         pintas('panitiaSpmb', 'user-plus', 'Panitia SPMB', 'Guru yang memantau jumlah pendaftar SPMB') +
         pintas('waka', 'award', 'Penunjukan Waka', 'Tunjuk Waka dan buka aplikasinya') +
+        pintas('tugasStaf', 'id-card', 'Tugas Tambahan Staf', 'Beri staf tugas tambahan, misalnya Kepegawaian') +
       '</div>' +
       '<div class="panel-head"><div><div class="panel-head__title" style="font-size:15px;">Perlu dilengkapi</div></div></div>' +
       '<div class="gpa-cek">' +
